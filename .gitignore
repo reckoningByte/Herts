@@ -1,0 +1,7 @@
+.vs/
+x64/
+*.user
+backup_before_refactor/
+*.dll
+*.ttf
+*.TTF

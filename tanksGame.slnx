@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="tanksGame.vcxproj" Id="e0c39ad2-3884-499a-aa36-02d40b427a44" />
+</Solution>
