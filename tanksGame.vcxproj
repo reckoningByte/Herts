@@ -25,6 +25,7 @@
     <ClCompile Include="tank.cpp" />
     <ClCompile Include="game.cpp" />
     <ClCompile Include="map.cpp" />
+    <ClCompile Include="resources.cpp" />
     <ClCompile Include="setup_menu.cpp" />
     <ClCompile Include="ui.cpp" />
   </ItemGroup>
@@ -35,6 +36,7 @@
     <ClInclude Include="config.h" />
     <ClInclude Include="game.h" />
     <ClInclude Include="map.h" />
+    <ClInclude Include="resources.h" />
     <ClInclude Include="setup_menu.h" />
     <ClInclude Include="ui.h" />
   </ItemGroup>

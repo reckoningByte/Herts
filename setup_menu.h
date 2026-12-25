@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "map.h"
+#include "resources.h"
 #include "tank.h"
 #include "ui.h"
 
@@ -26,6 +27,7 @@ struct WeaponButton {
 // Обидва гравці мають однакову панель, відрізняються лише координати й кольори
 class PlayerPanel {
 private:
+    const std::vector<Skin>& m_skins;
     sf::Text m_label;
     Button m_prevSkin;
     Button m_nextSkin;
@@ -38,7 +40,7 @@ private:
 public:
     // skinX - ліва межа рядка зі скіном, weaponX - ліва межа кнопок зброї,
     // mainColor - колір вибраних кнопок Classic і Laser
-    PlayerPanel(const sf::Font& font, const std::string& label, sf::Color labelColor,
+    PlayerPanel(const Resources& resources, const std::string& label, sf::Color labelColor,
         float skinX, float weaponX, sf::Color mainColor);
 
     void setLabel(const std::string& label) { m_label.setString(label); }
@@ -71,7 +73,7 @@ private:
     void selectMap(std::size_t index);
 
 public:
-    explicit SetupMenu(const sf::Font& font);
+    explicit SetupMenu(const Resources& resources);
 
     // Повертає true, якщо натиснуто BATTLE!
     bool handleClick(sf::Vector2f mousePos, Tank& player1, Tank& player2);

@@ -3,10 +3,10 @@
 
 #include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
-#include <string>
 #include <vector>
 #include "bullet.h"
 #include "map.h"
+#include "resources.h"
 
 // Іскра від влучання
 struct Spark {
@@ -17,7 +17,7 @@ struct Spark {
     sf::Color color;
 };
 
-// Частинка вогню для вогнемета
+// Частинка вогню або диму: для вогнемета, вибуху і згорілого танка
 struct FlameParticle {
     sf::Vector2f position;
     sf::Vector2f velocity;
@@ -25,6 +25,7 @@ struct FlameParticle {
     float maxLifetime = 0.35f;
     float size = 6.0f;
     sf::Color color;
+    bool isSmoke = false;               // дим одразу сірий, а вогонь сіріє наприкінці
 };
 
 struct TankControls {
@@ -63,10 +64,10 @@ enum class WeaponType {
 
 class Tank {
 private:
+    const Resources& m_resources;       // спільні для обох танків картинки і звуки
+
     // Корпус і вежа
-    sf::Texture m_bodyTexture;
     sf::Sprite m_bodySprite;
-    sf::Texture m_turretTexture;
     sf::Sprite m_turretSprite;
 
     TankInput m_input;                  // дії в поточному кадрі
@@ -90,8 +91,6 @@ private:
     float m_bulletSpeed = 10.0f;
     float m_shootCooldown = 0.0f;
     std::vector<Bullet> m_bullets;
-    sf::Texture m_bulletTexture;
-    sf::Texture m_doubleBulletTexture;
 
     // Лазер
     bool m_isCharging = false;
@@ -113,33 +112,24 @@ private:
     std::vector<FlameParticle> m_flames;
 
     std::vector<Spark> m_sparks;
+    int m_smokeTimer = 0;               // через скільки кадрів згорілий танк випустить дим
 
-    // Звуки. Кожен буфер оголошений перед своїм звуком, бо звук на нього посилається
-    sf::SoundBuffer m_engineBuffer;
+    // Звуки. У кожного танка свої, щоб обидва могли звучати одночасно
     sf::Sound m_engineSound;
-    sf::SoundBuffer m_shootBuffer;
-    sf::SoundBuffer m_laserBuffer;
-    sf::Sound m_shootSound;             // грає m_shootBuffer або m_laserBuffer
-    sf::SoundBuffer m_laserChargeBuffer;
+    sf::Sound m_shootSound;             // постріл Classic або Laser
     sf::Sound m_laserChargeSound;
-    sf::SoundBuffer m_turnOnBuffer;
     sf::Sound m_turnOnSound;
-    sf::SoundBuffer m_turnOffBuffer;
     sf::Sound m_turnOffSound;
-    sf::SoundBuffer m_flameStartBuffer;
     sf::Sound m_flameStartSound;
-    sf::SoundBuffer m_flameLoopBuffer;
     sf::Sound m_flameLoopSound;
-    sf::SoundBuffer m_flameStopBuffer;
     sf::Sound m_flameStopSound;
-    sf::SoundBuffer m_sparkyBuffer;
     sf::Sound m_sparkySound;
 
     // Підготовка в конструкторі
-    void loadSounds();
+    void setupSounds();
     void setupBars();
     void setupLaser();
-    void setTurretTexture(const std::string& path, float originYFactor);
+    void setTurretTexture(const sf::Texture& texture, float originYFactor);
 
     // Рух
     void updateBodyRotation(const Obstacles& obstacles);
@@ -172,6 +162,10 @@ private:
     void updateSparks();
     void updateFlames();
     void updateLaserFlicker();
+
+    // Знищення танка
+    void explode();
+    void updateWreck();
     void updateBars();
 
     void drawLaserSight(sf::RenderWindow& window) const;
@@ -185,10 +179,10 @@ public:
     static constexpr float BODY_ROTATION_SPEED = 0.8f;      // у градусах
     static constexpr float TURRET_ROTATION_SPEED = 3.5f;    // у градусах
 
-    Tank(const std::string& bodyPath, const std::string& turretPath, int playerNumber);
+    Tank(const Resources& resources, int playerNumber);
 
-    // Спрайти і звуки посилаються на текстури та буфери цього ж танка,
-    // тому копія танка посилалася б на чужі ресурси. Забороняємо копіювання
+    // Танків у грі рівно два, і випадкова копія (наприклад, забутий & у параметрі)
+    // була б помилкою. Забороняємо копіювання
     Tank(const Tank&) = delete;
     Tank& operator=(const Tank&) = delete;
 
@@ -199,7 +193,7 @@ public:
     void setNitroBarPosition(sf::Vector2f position);
 
     void setWeapon(WeaponType type);
-    void setBodySkin(const std::string& path);
+    void setBodySkin(const sf::Texture& texture);
     void toggleLaser();
     void takeDamage(float damage);
     void createSparks(sf::Vector2f position, sf::Color color, int count = 8);

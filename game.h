@@ -5,6 +5,7 @@
 #include <string>
 #include "bot.h"
 #include "map.h"
+#include "resources.h"
 #include "setup_menu.h"
 #include "tank.h"
 #include "ui.h"
@@ -19,13 +20,15 @@ enum class GameState {
 class Game {
 private:
     // Порядок полів важливий: C++ створює їх зверху вниз,
-    // а всім написам нижче потрібен уже завантажений шрифт
+    // а всьому нижче потрібні вже завантажені ресурси (шрифт, картинки, звуки)
     sf::RenderWindow m_window;
     sf::View m_view;
-    sf::Font m_font;
+    Resources m_resources;
 
     GameState m_state = GameState::MENU;
-    int m_winner = 0;                   // 0 - бій триває, 1 або 2 - номер переможця
+    int m_winner = 0;                   // хто виграв раунд: 0 - ще триває, 1 або 2 - номер гравця
+    int m_wins1 = 0;                    // скільки раундів матчу виграв кожен гравець
+    int m_wins2 = 0;
     sf::Vector2f m_mousePos;
 
     // Головне меню та екран налаштувань
@@ -34,7 +37,8 @@ private:
 
     // Елементи екрана бою
     Button m_menuButton;
-    Button m_playAgainButton;
+    Button m_nextButton;                // наступний раунд або новий матч
+    sf::Text m_scoreText;
     sf::Text m_winText;
 
     // Ігрові об'єкти
@@ -53,12 +57,16 @@ private:
     void handleClick();
     void handleKey(sf::Keyboard::Key key);
 
-    // Логіка бою
-    void startBattle();
+    // Логіка бою. Матч складається з раундів і триває до WINS_NEEDED перемог (game.cpp)
+    void startMatch();
+    void startRound();
+    bool isMatchOver() const;
+    void updateScoreText();
     void exitToMenu();
     void updateBattle();
     void checkWinner();
-    void setWinner(int winner, const std::string& message);
+    void setWinner(int winner);
+    std::string getPlayerName(int player) const;
     void handleBulletHits(Tank& shooter, Tank& target);
 
     // Малювання

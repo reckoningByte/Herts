@@ -9,6 +9,11 @@ void Button::draw(sf::RenderWindow& window) const {
     window.draw(text);
 }
 
+void Button::setLabel(const std::string& label) {
+    text.setString(label);
+    centerOrigin(text);     // ширина напису змінилася, тому центр треба порахувати знову
+}
+
 void Button::setCenter(sf::Vector2f center) {
     shape.setPosition(center);
     text.setPosition(center);

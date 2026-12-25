@@ -12,6 +12,9 @@ struct Button {
     bool contains(sf::Vector2f point) const;
     void draw(sf::RenderWindow& window) const;
 
+    // Міняє напис на кнопці, створеній через createCenteredButton
+    void setLabel(const std::string& label);
+
     // Переставляє кнопку, створену через createCenteredButton
     void setCenter(sf::Vector2f center);
 

@@ -1,9 +1,10 @@
 #include "game.h"
 #include "config.h"
-#include <iostream>
 #include <string>
 
 namespace {
+    const int WINS_NEEDED = 2;      // скільки раундів треба виграти, щоб перемогти в матчі
+
     const sf::Color GREEN(40, 160, 60);
     const sf::Color GREEN_HOVERED(60, 200, 80);
 
@@ -11,14 +12,6 @@ namespace {
     sf::VideoMode createWindowMode() {
         sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
         return sf::VideoMode(desktop * 2u / 3u);
-    }
-
-    sf::Font loadFont(const std::string& path) {
-        sf::Font font;
-        if (!font.openFromFile(path)) {
-            std::cout << "Помилка завантаження шрифту " << path << "!" << std::endl;
-        }
-        return font;
     }
 
     TankControls createControls1() {
@@ -53,20 +46,22 @@ namespace {
 }
 
 Game::Game()
-    : m_window(createWindowMode(), "Tank Battle - SFML 3.0"),
-    m_font(loadFont("arial.ttf")),
-    m_startButton(createCenteredButton(m_font, "START", 28, { 200.0f, 60.0f }, { 400.0f, 300.0f }, 3.0f)),
-    m_setupMenu(m_font),
-    m_menuButton(createCenteredButton(m_font, "MENU", 18, { 140.0f, 36.0f }, { 0.0f, 0.0f }, 2.0f)),
-    m_playAgainButton(createCenteredButton(m_font, "PLAY AGAIN", 18, { 180.0f, 40.0f }, { 0.0f, 0.0f }, 2.0f)),
-    m_winText(createText(m_font, "", 36, { 0.0f, 0.0f }, sf::Color::Yellow)),
+    : m_window(createWindowMode(), "Herts"),
+    m_startButton(createCenteredButton(m_resources.font, "START", 28, { 200.0f, 60.0f }, { 400.0f, 300.0f }, 3.0f)),
+    m_setupMenu(m_resources),
+    m_menuButton(createCenteredButton(m_resources.font, "MENU", 18, { 140.0f, 36.0f }, { 0.0f, 0.0f }, 2.0f)),
+    m_nextButton(createCenteredButton(m_resources.font, "NEXT ROUND", 18, { 180.0f, 40.0f }, { 0.0f, 0.0f }, 2.0f)),
+    m_scoreText(createText(m_resources.font, "", 20, { 0.0f, 0.0f })),
+    m_winText(createText(m_resources.font, "", 36, { 0.0f, 0.0f }, sf::Color::Yellow)),
     m_controls1(createControls1()),
     m_controls2(createControls2()),
-    m_player1("tank_body.png", "tank_turret.png", 1),
-    m_player2("tank_body.png", "tank_turret.png", 2)
+    m_player1(m_resources, 1),
+    m_player2(m_resources, 2)
 {
     m_window.setFramerateLimit(60);
     m_winText.setStyle(sf::Text::Bold);
+    m_winText.setOutlineThickness(2.0f);        // обводка, щоб напис було видно на тлі стін
+    m_winText.setOutlineColor(sf::Color::Black);
     handleResize(m_window.getSize());   // задає поле, камеру і місця елементів бою
 }
 
@@ -138,8 +133,9 @@ void Game::placeBattleUi() {
     float centerX = m_field.getCenter().x;
 
     m_menuButton.setCenter({ centerX, top + 30.0f });
-    m_winText.setPosition({ centerX, top + 90.0f });
-    m_playAgainButton.setCenter({ centerX, bottom - 60.0f });
+    m_scoreText.setPosition({ centerX, top + 66.0f });
+    m_winText.setPosition({ centerX, top + 110.0f });
+    m_nextButton.setCenter({ centerX, bottom - 60.0f });
 
     m_player1.setNitroBarPosition({ left + 50.0f, bottom - 40.0f });
     m_player2.setNitroBarPosition({ right - 250.0f, bottom - 40.0f });
@@ -155,7 +151,7 @@ void Game::handleClick() {
 
     case GameState::WEAPON_SELECT:
         if (m_setupMenu.handleClick(m_mousePos, m_player1, m_player2)) {
-            startBattle();
+            startMatch();
         }
         break;
 
@@ -163,8 +159,13 @@ void Game::handleClick() {
         if (m_menuButton.contains(m_mousePos)) {
             exitToMenu();
         }
-        else if (m_winner != 0 && m_playAgainButton.contains(m_mousePos)) {
-            startBattle();
+        else if (m_winner != 0 && m_nextButton.contains(m_mousePos)) {
+            if (isMatchOver()) {
+                startMatch();
+            }
+            else {
+                startRound();
+            }
         }
         break;
     }
@@ -183,16 +184,41 @@ void Game::handleKey(sf::Keyboard::Key key) {
 
 // --- ЛОГІКА БОЮ ---
 
-void Game::startBattle() {
+// Новий матч: рахунок 0:0 і карта, яка не зміниться до кінця матчу
+void Game::startMatch() {
+    m_wins1 = 0;
+    m_wins2 = 0;
+    updateScoreText();
+
+    m_obstacles = createMap(m_setupMenu.getMap());
+    startRound();
+}
+
+// Новий раунд: танки цілі й на своїх місцях, рахунок і карта ті самі
+void Game::startRound() {
     // Танки стартують біля лівого і правого краю поля
     float centerY = m_field.getCenter().y;
     m_player1.reset({ m_field.position.x + 100.0f, centerY });
     m_player2.reset({ m_field.position.x + m_field.size.x - 100.0f, centerY });
 
-    m_obstacles = createMap(m_setupMenu.getMap());
     m_bot.reset();
     m_winner = 0;
     m_state = GameState::PLAYING;
+}
+
+bool Game::isMatchOver() const {
+    return m_wins1 == WINS_NEEDED || m_wins2 == WINS_NEEDED;
+}
+
+void Game::updateScoreText() {
+    m_scoreText.setString(getPlayerName(1) + "   " + std::to_string(m_wins1)
+        + " : " + std::to_string(m_wins2) + "   " + getPlayerName(2));
+    centerOrigin(m_scoreText);
+}
+
+std::string Game::getPlayerName(int player) const {
+    if (player == 1) return "PLAYER 1";
+    return m_setupMenu.getGameMode() == GameMode::VS_BOT ? "BOT" : "PLAYER 2";
 }
 
 void Game::exitToMenu() {
@@ -225,19 +251,28 @@ void Game::checkWinner() {
 
     if (m_player1.isDead()) {
         m_player1.stopSounds();
-        bool isBot = m_setupMenu.getGameMode() == GameMode::VS_BOT;
-        setWinner(2, isBot ? "BOT WINS!" : "PLAYER 2 WINS!");
+        setWinner(2);
     }
     else if (m_player2.isDead()) {
         m_player2.stopSounds();
-        setWinner(1, "PLAYER 1 WINS!");
+        setWinner(1);
     }
 }
 
-void Game::setWinner(int winner, const std::string& message) {
+// Записує перемогу в раунді і готує написи: раунд чи вже весь матч
+void Game::setWinner(int winner) {
     m_winner = winner;
-    m_winText.setString(message);
+    if (winner == 1) {
+        m_wins1++;
+    }
+    else {
+        m_wins2++;
+    }
+    updateScoreText();
+
+    m_winText.setString(getPlayerName(winner) + (isMatchOver() ? " WINS THE MATCH!" : " WINS THE ROUND"));
     centerOrigin(m_winText);
+    m_nextButton.setLabel(isMatchOver() ? "PLAY AGAIN" : "NEXT ROUND");
 }
 
 void Game::handleBulletHits(Tank& shooter, Tank& target) {
@@ -291,10 +326,11 @@ void Game::drawBattle() {
 
     m_player1.draw(m_window);
     m_player2.draw(m_window);
+    m_window.draw(m_scoreText);
 
     if (m_winner != 0) {
         m_window.draw(m_winText);
-        m_playAgainButton.updateHover(m_mousePos, GREEN, GREEN_HOVERED);
-        m_playAgainButton.draw(m_window);
+        m_nextButton.updateHover(m_mousePos, GREEN, GREEN_HOVERED);
+        m_nextButton.draw(m_window);
     }
 }

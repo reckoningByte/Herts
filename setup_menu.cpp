@@ -2,17 +2,6 @@
 #include <string>
 
 namespace {
-    struct Skin {
-        std::string name;
-        std::string path;
-    };
-
-    // Щоб додати новий скін, достатньо дописати рядок сюди
-    const std::vector<Skin> SKINS = {
-        { "Default", "tank_body.png" },
-        { "Armor 2", "tank_body2.png" }
-    };
-
     // Порядок такий самий, як у MapType
     const std::vector<std::string> MAP_NAMES = { "Cross", "Bunkers", "Random" };
 
@@ -32,39 +21,40 @@ namespace {
 
 // --- ПАНЕЛЬ ОДНОГО ГРАВЦЯ ---
 
-PlayerPanel::PlayerPanel(const sf::Font& font, const std::string& label, sf::Color labelColor,
+PlayerPanel::PlayerPanel(const Resources& resources, const std::string& label, sf::Color labelColor,
     float skinX, float weaponX, sf::Color mainColor)
-    : m_label(createText(font, label, 18, { skinX + 30.0f, 135.0f }, labelColor)),
-    m_prevSkin(createArrowButton(font, "<", 18, 30.0f, { skinX, 160.0f }, { 10.0f, 2.0f })),
-    m_nextSkin(createArrowButton(font, ">", 18, 30.0f, { skinX + 155.0f, 160.0f }, { 10.0f, 2.0f })),
-    m_skinName(createText(font, "Skin: " + SKINS[0].name, 14, { skinX + 40.0f, 166.0f }))
+    : m_skins(resources.skins),
+    m_label(createText(resources.font, label, 18, { skinX + 30.0f, 135.0f }, labelColor)),
+    m_prevSkin(createArrowButton(resources.font, "<", 18, 30.0f, { skinX, 160.0f }, { 10.0f, 2.0f })),
+    m_nextSkin(createArrowButton(resources.font, ">", 18, 30.0f, { skinX + 155.0f, 160.0f }, { 10.0f, 2.0f })),
+    m_skinName(createText(resources.font, "Skin: " + resources.skins[0].name, 14, { skinX + 40.0f, 166.0f }))
 {
     const sf::Vector2f size{ 160.0f, 28.0f };
 
     m_weaponButtons = {
-        { createButton(font, "Classic", 14, size, { weaponX, 200.0f }),
+        { createButton(resources.font, "Classic", 14, size, { weaponX, 200.0f }),
             WeaponType::CLASSIC, mainColor },
-        { createButton(font, "Laser", 14, size, { weaponX, 232.0f }),
+        { createButton(resources.font, "Laser", 14, size, { weaponX, 232.0f }),
             WeaponType::LASER, mainColor },
-        { createButton(font, "Flamethrower", 12, size, { weaponX, 264.0f }),
+        { createButton(resources.font, "Flamethrower", 12, size, { weaponX, 264.0f }),
             WeaponType::FLAMETHROWER, sf::Color(230, 120, 0) },
-        { createButton(font, "Double Barrel", 12, size, { weaponX, 296.0f }),
+        { createButton(resources.font, "Double Barrel", 12, size, { weaponX, 296.0f }),
             WeaponType::DOUBLE, sf::Color(50, 100, 255) }
     };
 }
 
 void PlayerPanel::selectSkin(std::size_t index, Tank& tank) {
     m_skinIndex = index;
-    tank.setBodySkin(SKINS[index].path);
-    m_skinName.setString("Skin: " + SKINS[index].name);
+    tank.setBodySkin(m_skins[index].texture);
+    m_skinName.setString("Skin: " + m_skins[index].name);
 }
 
 void PlayerPanel::handleClick(sf::Vector2f mousePos, Tank& tank) {
     if (m_prevSkin.contains(mousePos)) {
-        selectSkin(prevIndex(m_skinIndex, SKINS.size()), tank);
+        selectSkin(prevIndex(m_skinIndex, m_skins.size()), tank);
     }
     if (m_nextSkin.contains(mousePos)) {
-        selectSkin(nextIndex(m_skinIndex, SKINS.size()), tank);
+        selectSkin(nextIndex(m_skinIndex, m_skins.size()), tank);
     }
 
     for (const auto& item : m_weaponButtons) {
@@ -89,18 +79,18 @@ void PlayerPanel::draw(sf::RenderWindow& window, const Tank& tank) {
 
 // --- ЕКРАН НАЛАШТУВАНЬ ---
 
-SetupMenu::SetupMenu(const sf::Font& font)
-    : m_title(createText(font, "CUSTOMIZATION & SETTINGS", 24, { 400.0f, 20.0f }, sf::Color::Yellow)),
-    m_modeLabel(createText(font, "GAME MODE", 18, { 400.0f, 60.0f }, sf::Color::Cyan)),
-    m_pvpButton(createButton(font, "2 Players", 16, { 160.0f, 35.0f }, { 230.0f, 90.0f })),
-    m_botButton(createButton(font, "VS Bot", 16, { 160.0f, 35.0f }, { 410.0f, 90.0f })),
-    m_panel1(font, "PLAYER 1", sf::Color::Cyan, 90.0f, 120.0f, BLUE),
-    m_panel2(font, "PLAYER 2", sf::Color::Red, 500.0f, 500.0f, ORANGE),
-    m_mapLabel(createText(font, "MAP SELECTION", 18, { 400.0f, 335.0f }, sf::Color::Green)),
-    m_prevMap(createArrowButton(font, "<", 20, 35.0f, { 290.0f, 365.0f }, { 11.0f, 3.0f })),
-    m_nextMap(createArrowButton(font, ">", 20, 35.0f, { 475.0f, 365.0f }, { 12.0f, 3.0f })),
-    m_mapName(createText(font, "", 18, { 400.0f, 372.0f })),
-    m_battleButton(createCenteredButton(font, "BATTLE!", 24, { 220.0f, 45.0f }, { 400.0f, 435.0f }, 3.0f))
+SetupMenu::SetupMenu(const Resources& resources)
+    : m_title(createText(resources.font, "CUSTOMIZATION & SETTINGS", 24, { 400.0f, 20.0f }, sf::Color::Yellow)),
+    m_modeLabel(createText(resources.font, "GAME MODE", 18, { 400.0f, 60.0f }, sf::Color::Cyan)),
+    m_pvpButton(createButton(resources.font, "2 Players", 16, { 160.0f, 35.0f }, { 230.0f, 90.0f })),
+    m_botButton(createButton(resources.font, "VS Bot", 16, { 160.0f, 35.0f }, { 410.0f, 90.0f })),
+    m_panel1(resources, "PLAYER 1", sf::Color::Cyan, 90.0f, 120.0f, BLUE),
+    m_panel2(resources, "PLAYER 2", sf::Color::Red, 500.0f, 500.0f, ORANGE),
+    m_mapLabel(createText(resources.font, "MAP SELECTION", 18, { 400.0f, 335.0f }, sf::Color::Green)),
+    m_prevMap(createArrowButton(resources.font, "<", 20, 35.0f, { 290.0f, 365.0f }, { 11.0f, 3.0f })),
+    m_nextMap(createArrowButton(resources.font, ">", 20, 35.0f, { 475.0f, 365.0f }, { 12.0f, 3.0f })),
+    m_mapName(createText(resources.font, "", 18, { 400.0f, 372.0f })),
+    m_battleButton(createCenteredButton(resources.font, "BATTLE!", 24, { 220.0f, 45.0f }, { 400.0f, 435.0f }, 3.0f))
 {
     m_title.setStyle(sf::Text::Bold);
     centerOriginX(m_title, m_title.getLocalBounds().position.y);

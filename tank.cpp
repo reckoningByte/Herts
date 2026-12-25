@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <iostream>
 
 namespace {
     const sf::Vector2f NITRO_BAR_SIZE{ 200.0f, 18.0f };
@@ -26,19 +25,13 @@ namespace {
     const float FLAME_DISTANCE = 80.0f;
     const float FLAME_HALF_ANGLE = 0.45f;       // половина кута ураження вогнем, у радіанах
 
-    bool loadTexture(sf::Texture& texture, const std::string& path) {
-        if (texture.loadFromFile(path)) return true;
-        std::cout << "Помилка завантаження " << path << std::endl;
-        return false;
-    }
+    const sf::Color BURNT_COLOR(75, 65, 60);    // відтінок згорілого танка
+    const int EXPLOSION_FLAMES = 70;            // скільки частинок вогню у вибуху
+    const int SMOKE_INTERVAL = 5;               // раз на скільки кадрів згорілий танк димить
 
-    void loadSound(sf::SoundBuffer& buffer, sf::Sound& sound, const std::string& path) {
-        if (buffer.loadFromFile(path)) {
-            sound.setBuffer(buffer);
-        }
-        else {
-            std::cout << "Помилка завантаження " << path << std::endl;
-        }
+    // Випадкове число від low до high
+    float randomFloat(float low, float high) {
+        return low + (high - low) * static_cast<float>(std::rand() % 1000) / 999.0f;
     }
 
     void setupBar(sf::RectangleShape& background, sf::RectangleShape& fill, sf::Vector2f size,
@@ -74,48 +67,31 @@ TankInput readKeyboard(const TankControls& controls) {
 
 // --- СТВОРЕННЯ ---
 
-Tank::Tank(const std::string& bodyPath, const std::string& turretPath, int playerNumber)
-    : m_bodySprite(m_bodyTexture), m_turretSprite(m_turretTexture),
+Tank::Tank(const Resources& resources, int playerNumber)
+    : m_resources(resources),
+    m_bodySprite(resources.skins[0].texture), m_turretSprite(resources.turret),
     m_playerNumber(playerNumber),
-    m_engineSound(m_engineBuffer), m_shootSound(m_shootBuffer),
-    m_laserChargeSound(m_laserChargeBuffer),
-    m_turnOnSound(m_turnOnBuffer), m_turnOffSound(m_turnOffBuffer),
-    m_flameStartSound(m_flameStartBuffer), m_flameLoopSound(m_flameLoopBuffer),
-    m_flameStopSound(m_flameStopBuffer), m_sparkySound(m_sparkyBuffer)
+    m_engineSound(resources.engine), m_shootSound(resources.shoot),
+    m_laserChargeSound(resources.laserCharge),
+    m_turnOnSound(resources.laserOn), m_turnOffSound(resources.laserOff),
+    m_flameStartSound(resources.flameStart), m_flameLoopSound(resources.flameLoop),
+    m_flameStopSound(resources.flameStop), m_sparkySound(resources.doubleShoot)
 {
-    setBodySkin(bodyPath);
+    setBodySkin(resources.skins[0].texture);
     m_bodySprite.setScale({ 0.3f, 0.3f });
 
-    setTurretTexture(turretPath, 0.25f);
+    setTurretTexture(resources.turret, 0.25f);
     m_turretSprite.setScale({ 0.2f, 0.2f });
 
-    loadTexture(m_bulletTexture, "bullet.png");
-    loadTexture(m_doubleBulletTexture, "bullet2.png");
-
-    loadSounds();
+    setupSounds();
     setupBars();
     setupLaser();
 }
 
-void Tank::loadSounds() {
-    loadSound(m_engineBuffer, m_engineSound, "engine.wav");
+void Tank::setupSounds() {
     m_engineSound.setLooping(true);
     m_engineSound.setVolume(25.0f);
-
-    loadSound(m_shootBuffer, m_shootSound, "shoot.wav");
-    if (!m_laserBuffer.loadFromFile("laser.wav")) {
-        std::cout << "Помилка завантаження laser.wav" << std::endl;
-    }
-    loadSound(m_laserChargeBuffer, m_laserChargeSound, "laser_charge.wav");
-    loadSound(m_turnOnBuffer, m_turnOnSound, "turnon.wav");
-    loadSound(m_turnOffBuffer, m_turnOffSound, "turnout.wav");
-
-    loadSound(m_flameStartBuffer, m_flameStartSound, "flamethrower_start.wav");
-    loadSound(m_flameLoopBuffer, m_flameLoopSound, "flamethrower_loop.wav");
     m_flameLoopSound.setLooping(true);
-    loadSound(m_flameStopBuffer, m_flameStopSound, "flamethrower_stop.wav");
-
-    loadSound(m_sparkyBuffer, m_sparkySound, "sparky.wav");
 }
 
 void Tank::setupBars() {
@@ -156,27 +132,28 @@ void Tank::reset(sf::Vector2f startPosition) {
     m_isLaserSightActive = true;
     m_isFlickering = false;
     m_isFlaming = false;
+    m_smokeTimer = 0;
     stopSounds();
 
     m_bodySprite.setPosition(startPosition);
     m_bodySprite.setRotation(sf::degrees(180.0f));
     m_turretSprite.setPosition(startPosition);
     m_turretSprite.setRotation(sf::degrees(180.0f));
+
+    // Білий колір означає "без відтінку": прибираємо кіптяву з минулого раунду
+    m_bodySprite.setColor(sf::Color::White);
+    m_turretSprite.setColor(sf::Color::White);
 }
 
-void Tank::setBodySkin(const std::string& path) {
-    if (!loadTexture(m_bodyTexture, path)) return;
-
-    m_bodySprite.setTexture(m_bodyTexture, true);
-    m_bodySprite.setOrigin(sf::Vector2f(m_bodyTexture.getSize()) / 2.0f);
+void Tank::setBodySkin(const sf::Texture& texture) {
+    m_bodySprite.setTexture(texture, true);
+    m_bodySprite.setOrigin(sf::Vector2f(texture.getSize()) / 2.0f);
 }
 
 // originYFactor - де вісь обертання вежі: частка висоти текстури від верхнього краю
-void Tank::setTurretTexture(const std::string& path, float originYFactor) {
-    if (!loadTexture(m_turretTexture, path)) return;
-
-    m_turretSprite.setTexture(m_turretTexture, true);
-    sf::Vector2f size(m_turretTexture.getSize());
+void Tank::setTurretTexture(const sf::Texture& texture, float originYFactor) {
+    m_turretSprite.setTexture(texture, true);
+    sf::Vector2f size(texture.getSize());
     m_turretSprite.setOrigin({ size.x / 2.0f, size.y * originYFactor });
 }
 
@@ -186,19 +163,19 @@ void Tank::setWeapon(WeaponType type) {
     switch (m_weapon) {
     case WeaponType::CLASSIC:
         m_damage = 20.0f;
-        setTurretTexture("tank_turret.png", 0.25f);
+        setTurretTexture(m_resources.turret, 0.25f);
         break;
     case WeaponType::LASER:
         m_damage = 100.0f;
-        setTurretTexture("tank_turret.png", 0.25f);
+        setTurretTexture(m_resources.turret, 0.25f);
         break;
     case WeaponType::DOUBLE:
         m_damage = 20.0f;
-        setTurretTexture("dulo1.png", 0.25f);
+        setTurretTexture(m_resources.doubleTurret, 0.25f);
         break;
     case WeaponType::FLAMETHROWER:
         m_damage = 0.5f;
-        setTurretTexture("flamethrower_turret.png", 0.2f);
+        setTurretTexture(m_resources.flameTurret, 0.2f);
         break;
     }
 }
@@ -208,7 +185,12 @@ sf::Vector2f Tank::getBodySize() const {
 }
 
 void Tank::takeDamage(float damage) {
+    if (isDead()) return;       // згорілий танк не може вибухнути вдруге
+
     m_hp = std::max(m_hp - damage, 0.0f);
+    if (isDead()) {
+        explode();
+    }
 }
 
 // --- ОНОВЛЕННЯ КАДРУ ---
@@ -220,6 +202,7 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
     if (isDead()) {
         m_engineSound.stop();
         stopFlaming();
+        updateWreck();
 
         // Танк загинув, але його кулі й вогонь мають долетіти, а не зависнути
         updateFlames();
@@ -400,10 +383,10 @@ void Tank::addBullet(sf::Vector2f position, const sf::Texture& texture, float sp
 }
 
 void Tank::shootClassic() {
-    addBullet(m_turretSprite.getPosition(), m_bulletTexture, getShotSpeed());
+    addBullet(m_turretSprite.getPosition(), m_resources.bullet, getShotSpeed());
     m_shootCooldown = CLASSIC_COOLDOWN;
 
-    m_shootSound.setBuffer(m_shootBuffer);
+    m_shootSound.setBuffer(m_resources.shoot);
     m_shootSound.play();
 }
 
@@ -413,8 +396,8 @@ void Tank::shootDouble() {
     sf::Vector2f sideOffset(std::cos(angleRad) * 6.0f, std::sin(angleRad) * 6.0f);
     sf::Vector2f center = m_turretSprite.getPosition();
 
-    addBullet(center + sideOffset, m_doubleBulletTexture, getShotSpeed(), true);
-    addBullet(center - sideOffset, m_doubleBulletTexture, getShotSpeed(), true);
+    addBullet(center + sideOffset, m_resources.doubleBullet, getShotSpeed(), true);
+    addBullet(center - sideOffset, m_resources.doubleBullet, getShotSpeed(), true);
     m_shootCooldown = DOUBLE_COOLDOWN;
 
     m_sparkySound.play();
@@ -428,10 +411,10 @@ void Tank::startLaserCharge() {
 
 void Tank::shootLaser() {
     m_isCharging = false;
-    addBullet(m_turretSprite.getPosition(), m_bulletTexture, getShotSpeed());
+    addBullet(m_turretSprite.getPosition(), m_resources.bullet, getShotSpeed());
     m_shootCooldown = LASER_COOLDOWN;
 
-    m_shootSound.setBuffer(m_laserBuffer);
+    m_shootSound.setBuffer(m_resources.laser);
     m_shootSound.play();
 }
 
@@ -621,6 +604,48 @@ void Tank::stopFlaming() {
     m_flameStopSound.play();
 }
 
+// --- ЗНИЩЕННЯ ТАНКА ---
+
+// Викликається один раз, у момент загибелі
+void Tank::explode() {
+    sf::Vector2f center = m_bodySprite.getPosition();
+
+    // Вогонь розлітається на всі боки. Різна швидкість робить з нього кулю, а не кільце
+    for (int i = 0; i < EXPLOSION_FLAMES; ++i) {
+        float angle = randomFloat(0.0f, 2.0f * PI);
+        float speed = randomFloat(10.0f, 150.0f);
+
+        FlameParticle flame;
+        flame.position = center;
+        flame.velocity = sf::Vector2f(std::cos(angle), std::sin(angle)) * speed;
+        flame.maxLifetime = randomFloat(0.35f, 0.9f);
+        flame.size = randomFloat(5.0f, 13.0f);
+        flame.color = sf::Color(255, 200, 20);
+        m_flames.push_back(flame);
+    }
+    createSparks(center, sf::Color(255, 200, 80), 40);
+
+    // Лишається чорний корпус, а вежу вибухом повертає вбік
+    m_bodySprite.setColor(BURNT_COLOR);
+    m_turretSprite.setColor(BURNT_COLOR);
+    m_turretSprite.rotate(sf::degrees(randomFloat(-40.0f, 40.0f)));
+}
+
+// Щокадру для згорілого танка: час від часу випускає клубок диму
+void Tank::updateWreck() {
+    m_smokeTimer--;
+    if (m_smokeTimer > 0) return;
+    m_smokeTimer = SMOKE_INTERVAL;
+
+    FlameParticle smoke;
+    smoke.isSmoke = true;
+    smoke.position = m_bodySprite.getPosition() + sf::Vector2f(randomFloat(-8.0f, 8.0f), randomFloat(-8.0f, 8.0f));
+    smoke.velocity = sf::Vector2f(randomFloat(-8.0f, 12.0f), randomFloat(-45.0f, -25.0f));     // вгору
+    smoke.maxLifetime = randomFloat(0.9f, 1.6f);
+    smoke.size = randomFloat(5.0f, 10.0f);
+    m_flames.push_back(smoke);
+}
+
 // --- ЕФЕКТИ, КУЛІ, СМУЖКИ ---
 
 void Tank::updateBullets(const Obstacles& obstacles) {
@@ -673,7 +698,11 @@ void Tank::updateFlames() {
         float progress = flame.lifetime / flame.maxLifetime;
         if (progress >= 1.0f) continue;
 
-        if (progress > 0.6f) {
+        if (flame.isSmoke) {
+            // Дим поступово стає прозорим
+            flame.color = sf::Color(90, 90, 90, static_cast<std::uint8_t>(150.0f * (1.0f - progress)));
+        }
+        else if (progress > 0.6f) {
             flame.color = sf::Color(70, 70, 70, static_cast<std::uint8_t>(255 * (1.0f - progress)));
         }
         else {
@@ -714,9 +743,15 @@ void Tank::draw(sf::RenderWindow& window) const {
     for (const auto& bullet : m_bullets) {
         bullet.draw(window);
     }
-    drawFlames(window);
 
-    if (!isDead()) {
+    if (isDead()) {
+        // Спочатку згорілий корпус, потім вогонь і дим над ним
+        window.draw(m_bodySprite);
+        window.draw(m_turretSprite);
+        drawFlames(window);
+    }
+    else {
+        drawFlames(window);
         drawLaserSight(window);
         window.draw(m_bodySprite);
         window.draw(m_turretSprite);
