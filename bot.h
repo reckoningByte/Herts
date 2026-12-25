@@ -2,6 +2,7 @@
 #define BOT_H
 
 #include <SFML/Graphics.hpp>
+#include <cstddef>
 #include <vector>
 #include "map.h"
 #include "tank.h"
@@ -19,11 +20,22 @@ private:
     sf::Vector2f cellCenter(int index) const;
 
 public:
-    void build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field);
+    // tankRadius - ближче до стіни центр танка не проїде
+    void build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field, float tankRadius);
     float distanceFrom(sf::Vector2f point) const;
 
     // Куди їхати з цієї точки, щоб наблизитися до ворога
     sf::Vector2f directionFrom(sf::Vector2f point) const;
+};
+
+// Наскільки добре грає бот. Без змін - на повну силу
+struct BotSkill {
+    int dodgeFrames = 60;               // за скільки кадрів до влучання помічає кулю. Менше - гірше ухиляється
+    int thinkInterval = 3;              // раз на скільки кадрів вибирає новий рух
+    float aimError = 0.0f;              // на скільки градусів може схибити
+    int reactionTime = 0;               // з яким запізненням (у кадрах) помічає рух ворога
+    int shotPause = 0;                  // найбільша зайва пауза між пострілами, у кадрах
+    bool avoidsAim = true;              // чи тікає з лінії вогню ще до пострілу
 };
 
 // Бот. Щокадру дивиться на гру і вирішує, які "кнопки" натиснути.
@@ -50,10 +62,12 @@ private:
         int framesLeft;                 // через скільки кадрів вона вріжеться в стіну
     };
 
+    BotSkill m_skill;
+
     // Усе, що бот бачить у цьому кадрі
     const Tank* m_me = nullptr;
     const Tank* m_enemy = nullptr;
-    const Obstacles* m_obstacles = nullptr;
+    const BattleMap* m_map = nullptr;
     sf::FloatRect m_field;
     std::vector<Threat> m_threats;
 
@@ -61,15 +75,24 @@ private:
     DistanceMap m_distanceMap;
     Move m_move;
     int m_frame = 0;
-    bool m_hasEnemyPosition = false;
-    sf::Vector2f m_lastEnemyPosition;
+    bool m_canSeeEnemy = false;
+    int m_lostFrames = 0;               // скільки кадрів бот не бачить ворога
+    sf::Vector2f m_enemyPosition;       // де ворог, а якщо він сховався - де бот його шукає
     sf::Vector2f m_enemyVelocity;
+    std::vector<sf::Vector2f> m_seenPositions;  // останні позиції ворога, найстаріша перша
+    float m_aimError = 0.0f;            // поточна похибка прицілу в градусах
+    int m_aimErrorTimer = 0;
+    int m_shotPause = 0;                // скільки ще кадрів не стріляє
+    std::size_t m_nextBush = 0;         // який кущ перевірити наступним, коли ворог сховався
     int m_strafeDirection = 1;          // їздити перед ворогом вперед чи назад
     int m_strafeTimer = 0;
 
     // Спостереження
-    void updateEnemyVelocity();
+    void lookForEnemy();
+    bool isEnemyVisible() const;
     void updateStrafe();
+    void updateMistakes();
+    sf::Vector2f getAimPosition() const;
     void findThreats();
 
     // Рух
@@ -88,15 +111,16 @@ private:
     // Геометрія
     sf::FloatRect bodyBox(sf::Vector2f position, sf::Angle rotation) const;
     bool hitsObstacle(const sf::FloatRect& box) const;
+    sf::FloatRect getEnemyBox(sf::Vector2f position) const;
     bool isPathClear(sf::Vector2f from, sf::Vector2f to) const;
     float preferredDistance() const;
 
 public:
     // Викликати на початку кожного бою
-    void reset();
+    void reset(const BotSkill& skill = BotSkill{});
 
     // me - танк бота, enemy - танк гравця
-    TankInput decide(const Tank& me, const Tank& enemy, const Obstacles& obstacles, const sf::FloatRect& field);
+    TankInput decide(const Tank& me, const Tank& enemy, const BattleMap& map, const sf::FloatRect& field);
 };
 
 #endif // BOT_H

@@ -3,31 +3,45 @@
 
 #include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
+#include <array>
 #include <string>
 #include <vector>
+#include "loadout.h"
 
-// Скін корпусу: назва для меню і картинка
+// Скін: колір танка. Для кожного корпусу потрібна своя картинка
 struct Skin {
-    std::string name;
-    sf::Texture texture;
+    sf::Color color;                                // зразок кольору для меню
+    std::array<sf::Texture, HULL_COUNT> bodies;     // у тому ж порядку, що й HullType
 };
 
 // Усі файли гри: шрифт, картинки, звуки.
 // Завантажуються один раз на старті, а танки й меню лише посилаються на них
 class Resources {
 private:
-    void addSkin(const std::string& name, const std::string& path);
+    void addSkin(sf::Color color, const std::string& turboPath, const std::string& mediumPath, const std::string& heavyPath);
 
 public:
     sf::Font font;
 
     // Картинки
     std::vector<Skin> skins;
-    sf::Texture turret;                 // вежа для Classic і Laser
+    sf::Texture turret;                 // вежа для Classic
     sf::Texture doubleTurret;
     sf::Texture flameTurret;
+    sf::Texture laserTurret;
+    sf::Texture bush;
     sf::Texture bullet;
     sf::Texture doubleBullet;
+
+    // Сталевий стиль: мапа рівнів і підлога
+    sf::Texture steelPlates;            // повторюється без шва
+    sf::Texture linkFront;              // ланка ланцюга широким боком
+    sf::Texture linkSide;               // і вузьким
+    sf::Texture gear;
+    sf::Texture levelPlate;
+    sf::Texture bossPlate;
+    sf::Texture lock;
+    sf::Texture glow;
 
     // Звуки
     sf::SoundBuffer engine;
@@ -42,6 +56,9 @@ public:
     sf::SoundBuffer flameStop;
 
     Resources();
+
+    const sf::Texture& getBody(HullType hull, std::size_t skin) const;
+    const sf::Texture& getTurret(WeaponType weapon) const;
 
     // Спрайти і звуки посилаються саме на цей об'єкт, тому копіювати його не можна
     Resources(const Resources&) = delete;

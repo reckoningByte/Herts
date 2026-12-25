@@ -5,6 +5,7 @@
 #include <SFML/Graphics.hpp>
 #include <vector>
 #include "bullet.h"
+#include "loadout.h"
 #include "map.h"
 #include "resources.h"
 
@@ -55,13 +56,6 @@ struct TankInput {
 // Перетворює натиснуті клавіші на дії танка
 TankInput readKeyboard(const TankControls& controls);
 
-enum class WeaponType {
-    CLASSIC,
-    LASER,
-    FLAMETHROWER,
-    DOUBLE
-};
-
 class Tank {
 private:
     const Resources& m_resources;       // спільні для обох танків картинки і звуки
@@ -73,24 +67,34 @@ private:
     TankInput m_input;                  // дії в поточному кадрі
     int m_playerNumber;
 
+    HullStats m_hull = getHullStats(HullType::MEDIUM);     // швидкість, здоров'я і нітро корпусу
+
     // Здоров'я
     float m_hp = 100.0f;
-    float m_maxHp = 100.0f;
     sf::RectangleShape m_hpBarBg;
     sf::RectangleShape m_hpBarFill;
 
     // Нітро
     float m_nitro = 100.0f;
-    float m_maxNitro = 100.0f;
+    bool m_isNitroOn = false;           // чи прискорюється танк у цьому кадрі
+    bool m_isNitroLocked = false;       // нітро вичерпане: чекаємо, поки гравець відпустить клавішу
     sf::RectangleShape m_nitroBarBg;
     sf::RectangleShape m_nitroBarFill;
 
     // Зброя і кулі (таймери - у кадрах)
     WeaponType m_weapon = WeaponType::CLASSIC;
-    float m_damage = 20.0f;
+    float m_damage = 20.0f;             // шкода одного влучання
     float m_bulletSpeed = 10.0f;
     float m_shootCooldown = 0.0f;
     std::vector<Bullet> m_bullets;
+    int m_revealTimer = 0;              // скільки ще кадрів постріл видає танк, що сховався в кущі
+
+    // Перегрів дула (Classic, Double, Laser). У вогнемета замість нього паливо
+    float m_heat = 0.0f;                // від 0 до MAX_HEAT (tank.cpp)
+    bool m_isOverheated = false;        // перегрілося: не стріляє, поки не охолоне до нуля
+    int m_steamTimer = 0;
+    sf::RectangleShape m_heatBarBg;
+    sf::RectangleShape m_heatBarFill;
 
     // Лазер
     bool m_isCharging = false;
@@ -129,20 +133,29 @@ private:
     void setupSounds();
     void setupBars();
     void setupLaser();
+    void setWeapon(WeaponType type);
+    float getTurretSize() const;
+    void setBodyTexture(const sf::Texture& texture);
     void setTurretTexture(const sf::Texture& texture, float originYFactor);
 
     // Рух
-    void updateBodyRotation(const Obstacles& obstacles);
+    void updateBodyRotation(const Obstacles& obstacles, const Tank& enemy);
     void updateTurretRotation();
     float updateNitro();
-    void updateMovement(const Obstacles& obstacles, const sf::FloatRect& field, float speed);
+    void updateMovement(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy, float speed);
     void updateEngineSound(bool isMoving);
-    void tryMove(sf::Vector2f offset, const Obstacles& obstacles);
+    void tryMove(sf::Vector2f offset, const Obstacles& obstacles, const Tank& enemy);
     void keepInsideField(const sf::FloatRect& field);
     bool hitsObstacle(const Obstacles& obstacles) const;
+    bool hitsTank(const Tank& other) const;
 
     // Зброя
     void updateGun();
+    void updateHeat();
+    void addHeat();
+    void updateHeatColors();
+    void emitSteam();
+    float getShotHeat() const;
     void shootClassic();
     void shootDouble();
     void startLaserCharge();
@@ -173,11 +186,9 @@ private:
     void drawSparks(sf::RenderWindow& window) const;
 
 public:
-    // Рух за один кадр. Відкриті, бо бот прораховує свій рух наперед за цими ж числами
-    static constexpr float SPEED = 1.0f;
+    // Однакові для всіх танків. Відкриті, бо бот прораховує свій рух наперед за цими ж числами
     static constexpr float NITRO_FACTOR = 2.0f;             // у скільки разів нітро прискорює танк
-    static constexpr float BODY_ROTATION_SPEED = 0.8f;      // у градусах
-    static constexpr float TURRET_ROTATION_SPEED = 3.5f;    // у градусах
+    static constexpr float TURRET_ROTATION_SPEED = 3.5f;    // у градусах за кадр
 
     Tank(const Resources& resources, int playerNumber);
 
@@ -192,8 +203,9 @@ public:
     void reset(sf::Vector2f startPosition);
     void setNitroBarPosition(sf::Vector2f position);
 
-    void setWeapon(WeaponType type);
-    void setBodySkin(const sf::Texture& texture);
+    // Ставить вибрані дуло, корпус і скін. Здоров'я оновить reset().
+    // healthFactor - у скільки разів більше здоров'я (для босів)
+    void setLoadout(const Loadout& loadout, float healthFactor = 1.0f);
     void toggleLaser();
     void takeDamage(float damage);
     void createSparks(sf::Vector2f position, sf::Color color, int count = 8);
@@ -212,9 +224,14 @@ public:
     sf::Angle getBodyRotation() const { return m_bodySprite.getRotation(); }
     sf::Angle getTurretRotation() const { return m_turretSprite.getRotation(); }
     float getNitro() const { return m_nitro; }
+    float getSpeed() const { return m_hull.speed; }
+    float getBodyRotationSpeed() const { return m_hull.rotationSpeed; }
     float getShotSpeed() const;             // швидкість кулі вибраної зброї
+    float getFlameReach() const;            // як далеко дістає вогнемет
     bool isCharging() const { return m_isCharging; }
-    bool isReadyToShoot() const { return m_shootCooldown <= 1.0f && !m_isCharging; }
+    bool hasShotRecently() const { return m_revealTimer > 0; }
+    bool isReadyToShoot() const { return m_shootCooldown <= 1.0f && !m_isCharging && !m_isOverheated; }
+    bool willOverheat() const;              // чи перегріє дуло наступний постріл
 };
 
 #endif // TANK_H

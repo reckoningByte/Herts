@@ -1,0 +1,44 @@
+#ifndef LOADOUT_H
+#define LOADOUT_H
+
+#include <cstddef>
+#include <string>
+
+// Чим танк стріляє
+enum class WeaponType {
+    CLASSIC,
+    DOUBLE,
+    FLAMETHROWER,
+    LASER
+};
+
+// На чому танк їздить
+enum class HullType {
+    TURBO,
+    MEDIUM,
+    HEAVY
+};
+
+inline constexpr std::size_t HULL_COUNT = 3;
+
+// Характеристики корпусу. Щоб змінити баланс, правимо числа в loadout.cpp
+struct HullStats {
+    std::string name;
+    float speed;            // пікселів за кадр
+    float rotationSpeed;    // градусів за кадр
+    float maxHp;
+    float maxNitro;
+    float turretScale;      // масштаб вежі: на більшому корпусі вона більша
+};
+
+// Усе, що гравець вибирає перед боєм
+struct Loadout {
+    WeaponType weapon = WeaponType::CLASSIC;
+    HullType hull = HullType::MEDIUM;
+    std::size_t skin = 0;   // номер у Resources::skins
+};
+
+const HullStats& getHullStats(HullType type);
+std::string getWeaponName(WeaponType type);
+
+#endif // LOADOUT_H

@@ -8,17 +8,17 @@
 #include <utility>
 
 namespace {
-    // --- Налаштування бота. Змінюй їх, щоб зробити його сильнішим або слабшим ---
+    // Спільні для всіх ботів налаштування. Силу кожного задає BotSkill (levels.cpp)
     const int LOOK_AHEAD = 60;              // на скільки кадрів уперед бот прораховує рух
-    const int THINK_INTERVAL = 3;           // раз на скільки кадрів вибирає новий рух
     const int MAP_INTERVAL = 15;            // раз на скільки кадрів перебудовує карту відстаней
     const int SHOT_LOOK_AHEAD = 120;        // на скільки кадрів уперед прораховує свій постріл
     const float NITRO_RESERVE = 45.0f;      // скільки нітро береже для ухилення
 
+    const float SIGHT_IN_BUSH = 130.0f;     // з такої відстані бот бачить танк навіть у кущі
+    const int BLIND_FIRE_TIME = 90;         // стільки кадрів стріляє туди, де ворог щойно зник
+
     const float CELL_SIZE = 20.0f;          // розмір клітинки карти відстаней
-    const float TANK_RADIUS = 42.0f;        // ближче до стіни центр танка не проїде
     const float BULLET_HALF_SIZE = 8.0f;
-    const float FLAME_REACH = 125.0f;       // від центру танка: довжина ствола і довжина вогню
 
     // Напрямок, у який дивиться корпус або вежа з таким поворотом
     sf::Vector2f directionOf(sf::Angle rotation) {
@@ -88,7 +88,7 @@ sf::Vector2f DistanceMap::cellCenter(int index) const {
 
 // Алгоритм Дейкстри: починаємо від ворога і розходимося полем на сусідні клітинки,
 // щоразу беручи найближчу з ще не оброблених
-void DistanceMap::build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field) {
+void DistanceMap::build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field, float tankRadius) {
     m_origin = field.position;
     m_columns = static_cast<int>(std::ceil(field.size.x / CELL_SIZE));
     m_rows = static_cast<int>(std::ceil(field.size.y / CELL_SIZE));
@@ -100,7 +100,7 @@ void DistanceMap::build(sf::Vector2f target, const Obstacles& obstacles, const s
     for (std::size_t i = 0; i < count; ++i) {
         sf::Vector2f center = cellCenter(static_cast<int>(i));
         for (const auto& block : obstacles) {
-            if (expand(block.getGlobalBounds(), TANK_RADIUS).contains(center)) {
+            if (expand(block.getGlobalBounds(), tankRadius).contains(center)) {
                 costs[i] = 12.0f;
                 break;
             }
@@ -167,26 +167,29 @@ sf::Vector2f DistanceMap::directionFrom(sf::Vector2f point) const {
 
 // --- ГОЛОВНЕ РІШЕННЯ ---
 
-void Bot::reset() {
+void Bot::reset(const BotSkill& skill) {
     *this = Bot{};      // забуваємо все, що було в минулому бою
+    m_skill = skill;
+    m_nextBush = static_cast<std::size_t>(std::rand() % 2);    // щоб не шукав завжди в тому самому порядку
 }
 
-TankInput Bot::decide(const Tank& me, const Tank& enemy, const Obstacles& obstacles, const sf::FloatRect& field) {
+TankInput Bot::decide(const Tank& me, const Tank& enemy, const BattleMap& map, const sf::FloatRect& field) {
     TankInput input;
     if (me.isDead() || enemy.isDead()) return input;
 
     m_me = &me;
     m_enemy = &enemy;
-    m_obstacles = &obstacles;
+    m_map = &map;
     m_field = field;
 
-    updateEnemyVelocity();
+    lookForEnemy();
     updateStrafe();
+    updateMistakes();
 
     if (m_frame % MAP_INTERVAL == 0) {
-        m_distanceMap.build(enemy.getPosition(), obstacles, field);
+        m_distanceMap.build(m_enemyPosition, map.obstacles, field, me.getBodySize().length() / 2.0f + 1.0f);
     }
-    if (m_frame % THINK_INTERVAL == 0) {
+    if (m_frame % m_skill.thinkInterval == 0) {
         findThreats();
         m_move = chooseMove();
     }
@@ -200,20 +203,47 @@ TankInput Bot::decide(const Tank& me, const Tank& enemy, const Obstacles& obstac
 
     aim(input);
     input.shoot = shouldShoot();
+    if (input.shoot && m_skill.shotPause > 0) {
+        m_shotPause = std::rand() % m_skill.shotPause;
+    }
     return input;
 }
 
 // --- СПОСТЕРЕЖЕННЯ ---
 
-void Bot::updateEnemyVelocity() {
-    sf::Vector2f position = m_enemy->getPosition();
-    if (m_hasEnemyPosition) {
-        // Згладжуємо, щоб приціл не смикався від кожного дрібного руху ворога
-        sf::Vector2f velocity = position - m_lastEnemyPosition;
-        m_enemyVelocity = m_enemyVelocity * 0.7f + velocity * 0.3f;
+// Кущ ховає ворога, доки той не вистрілить або доки бот не під'їде впритул
+bool Bot::isEnemyVisible() const {
+    float distance = (m_enemy->getPosition() - m_me->getPosition()).length();
+    return !m_map->isInBush(m_enemy->getPosition())
+        || m_enemy->hasShotRecently()
+        || distance < SIGHT_IN_BUSH;
+}
+
+void Bot::lookForEnemy() {
+    bool couldSee = m_canSeeEnemy;
+    m_canSeeEnemy = isEnemyVisible();
+
+    if (m_canSeeEnemy) {
+        sf::Vector2f position = m_enemy->getPosition();
+        if (couldSee) {
+            // Згладжуємо, щоб приціл не смикався від кожного дрібного руху ворога
+            m_enemyVelocity = m_enemyVelocity * 0.7f + (position - m_enemyPosition) * 0.3f;
+        }
+        m_enemyPosition = position;
+        m_lostFrames = 0;
+        return;
     }
-    m_lastEnemyPosition = position;
-    m_hasEnemyPosition = true;
+
+    // Ворог сховався: пам'ятаємо лише місце, де бачили його востаннє
+    m_enemyVelocity = { 0.0f, 0.0f };
+    m_lostFrames++;
+
+    // Під'їхали, а його там немає: перевіряємо кущі по черзі
+    bool isPlaceChecked = (m_enemyPosition - m_me->getPosition()).length() < SIGHT_IN_BUSH;
+    if (isPlaceChecked) {
+        m_enemyPosition = m_map->bushes[m_nextBush].center;
+        m_nextBush = (m_nextBush + 1) % m_map->bushes.size();
+    }
 }
 
 // Час від часу міняємо напрямок їзди, щоб у бота було важче влучити
@@ -223,6 +253,30 @@ void Bot::updateStrafe() {
         m_strafeDirection = (std::rand() % 2 == 0) ? 1 : -1;
         m_strafeTimer = 50 + std::rand() % 70;
     }
+}
+
+// Людські помилки: похибка прицілу і запізніла реакція
+void Bot::updateMistakes() {
+    if (m_shotPause > 0) m_shotPause--;
+
+    m_aimErrorTimer--;
+    if (m_aimErrorTimer <= 0) {
+        // Випадкове число від -1 до 1
+        float random = static_cast<float>(std::rand() % 201 - 100) / 100.0f;
+        m_aimError = random * m_skill.aimError;
+        m_aimErrorTimer = 30 + std::rand() % 30;
+    }
+
+    // Пам'ятаємо стільки позицій, скільки кадрів триває реакція
+    m_seenPositions.push_back(m_enemyPosition);
+    if (m_seenPositions.size() > static_cast<std::size_t>(m_skill.reactionTime) + 1) {
+        m_seenPositions.erase(m_seenPositions.begin());
+    }
+}
+
+// Де бот бачить ворога, коли цілиться: там, де той був reactionTime кадрів тому
+sf::Vector2f Bot::getAimPosition() const {
+    return m_seenPositions.front();
 }
 
 void Bot::findThreats() {
@@ -280,7 +334,7 @@ float Bot::rateMove(const Move& move) const {
 
     for (int frame = 1; frame <= LOOK_AHEAD; ++frame) {
         simulateFrame(body, move);
-        if (m_threats.empty()) continue;
+        if (m_threats.empty() || frame > m_skill.dodgeFrames) continue;
 
         // Чи влучить у нас якась куля в цьому майбутньому кадрі
         sf::FloatRect box = expand(bodyBox(body.position, body.rotation), BULLET_HALF_SIZE + 3.0f);
@@ -301,7 +355,7 @@ float Bot::rateMove(const Move& move) const {
 // Наскільки вигідно опинитися в такому положенні
 float Bot::ratePosition(const Body& body, const Move& move) const {
     float rating = 0.0f;
-    sf::Vector2f enemyPosition = m_enemy->getPosition();
+    sf::Vector2f enemyPosition = m_enemyPosition;
     sf::Vector2f toEnemy = enemyPosition - body.position;
     float distance = toEnemy.length();
     sf::Vector2f forward = directionOf(body.rotation);
@@ -309,6 +363,9 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
     bool usesFlame = m_me->getWeapon() == WeaponType::FLAMETHROWER;
     bool enemyUsesFlame = m_enemy->getWeapon() == WeaponType::FLAMETHROWER;
     bool canFight = distance < preferredDistance() * 1.6f && (usesFlame || isPathClear(body.position, enemyPosition));
+
+    // Ворог давно в кущах: не чекаємо здалеку, а їдемо перевіряти, де він
+    if (m_lostFrames > BLIND_FIRE_TIME) canFight = false;
 
     if (canFight) {
         rating += 80.0f;
@@ -334,7 +391,7 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
     }
 
     // Не стоїмо на лінії вогню. Заряджений лазер убиває з одного влучання, тому він найстрашніший
-    if (!enemyUsesFlame && (m_enemy->isCharging() || m_enemy->isReadyToShoot())) {
+    if (m_skill.avoidsAim && m_canSeeEnemy && !enemyUsesFlame && (m_enemy->isCharging() || m_enemy->isReadyToShoot())) {
         sf::Vector2f aimEnd = enemyPosition + directionOf(m_enemy->getTurretRotation()) * distance * 1.2f;
         sf::FloatRect box = expand(bodyBox(body.position, body.rotation), BULLET_HALF_SIZE);
 
@@ -344,8 +401,9 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
     }
 
     // Від вогнемета тримаємося далі, ніж він дістає
-    if (enemyUsesFlame && !usesFlame && distance < FLAME_REACH + 60.0f) {
-        rating -= (FLAME_REACH + 60.0f - distance) * 4.0f;
+    float safeDistance = m_enemy->getFlameReach() + 60.0f;
+    if (enemyUsesFlame && !usesFlame && distance < safeDistance) {
+        rating -= (safeDistance - distance) * 4.0f;
     }
 
     // Нітро без потреби не витрачаємо
@@ -357,17 +415,24 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
 
 // Повторює правила руху з Tank::update, але не чіпає справжній танк
 void Bot::simulateFrame(Body& body, const Move& move) const {
-    sf::Angle rotation = body.rotation + sf::degrees(Tank::BODY_ROTATION_SPEED * static_cast<float>(move.turn));
-    if (!hitsObstacle(bodyBox(body.position, rotation))) {
+    sf::Angle rotation = body.rotation + sf::degrees(m_me->getBodyRotationSpeed() * static_cast<float>(move.turn));
+    sf::FloatRect enemyBox = getEnemyBox(m_enemyPosition);
+    bool startsHittingTank = overlaps(bodyBox(body.position, rotation), enemyBox)
+        && !overlaps(bodyBox(body.position, body.rotation), enemyBox);
+
+    if (!hitsObstacle(bodyBox(body.position, rotation)) && !startsHittingTank) {
         body.rotation = rotation;
     }
 
-    float speed = move.nitro ? Tank::SPEED * Tank::NITRO_FACTOR : Tank::SPEED;
+    float speed = m_me->getSpeed() * (move.nitro ? Tank::NITRO_FACTOR : 1.0f);
     sf::Vector2f offset = directionOf(body.rotation) * speed * static_cast<float>(move.drive);
 
-    // Осі окремо, як у Tank::updateMovement
+    // Осі окремо, як у Tank::updateMovement. Ворога вважаємо нерухомим
     for (sf::Vector2f part : { sf::Vector2f(offset.x, 0.0f), sf::Vector2f(0.0f, offset.y) }) {
-        if (!hitsObstacle(bodyBox(body.position + part, body.rotation))) {
+        sf::FloatRect box = bodyBox(body.position + part, body.rotation);
+        bool movesToEnemy = part.dot(m_enemyPosition - body.position) > 0.0f;
+
+        if (!hitsObstacle(box) && !(movesToEnemy && overlaps(box, enemyBox))) {
             body.position += part;
         }
     }
@@ -383,17 +448,17 @@ void Bot::simulateFrame(Body& body, const Move& move) const {
 // Куди повернути вежу, щоб куля і ворог опинилися в одному місці одночасно
 sf::Angle Bot::chooseTurretRotation() const {
     sf::Vector2f me = m_me->getPosition();
-    sf::Vector2f target = m_enemy->getPosition();
+    sf::Vector2f target = getAimPosition();
 
     if (m_me->getWeapon() != WeaponType::FLAMETHROWER) {
         // Час польоту залежить від точки зустрічі, а вона від часу польоту.
         // Тому уточнюємо відповідь кілька разів
         for (int i = 0; i < 4; ++i) {
             float flightTime = (target - me).length() / m_me->getShotSpeed();
-            target = m_enemy->getPosition() + m_enemyVelocity * flightTime;
+            target = getAimPosition() + m_enemyVelocity * flightTime;
         }
     }
-    return rotationTo(target - me);
+    return rotationTo(target - me) + sf::degrees(m_aimError);
 }
 
 void Bot::aim(TankInput& input) const {
@@ -406,17 +471,22 @@ void Bot::aim(TankInput& input) const {
 }
 
 bool Bot::shouldShoot() const {
+    if (m_lostFrames > BLIND_FIRE_TIME || m_shotPause > 0) return false;
+
     if (m_me->getWeapon() == WeaponType::FLAMETHROWER) {
         return flameWillHit();
     }
-    return m_me->isReadyToShoot() && bulletWillHit();
+    // Бот стежить за перегрівом: краще зачекає, ніж залишиться без зброї
+    return m_me->isReadyToShoot() && !m_me->willOverheat() && bulletWillHit();
 }
 
 // Прораховує політ кулі кадр за кадром: влучить вона у ворога чи в стіну
 bool Bot::bulletWillHit() const {
     sf::Vector2f bullet = m_me->getPosition();
-    sf::Vector2f velocity = directionOf(m_me->getTurretRotation()) * m_me->getShotSpeed();
-    sf::FloatRect enemyBox = expand(m_enemy->getBounds(), BULLET_HALF_SIZE - 2.0f);
+    // Про свою похибку бот не знає, тому рахує так, ніби її немає
+    sf::Angle rotation = m_me->getTurretRotation() - sf::degrees(m_aimError);
+    sf::Vector2f velocity = directionOf(rotation) * m_me->getShotSpeed();
+    sf::FloatRect enemyBox = expand(getEnemyBox(getAimPosition()), BULLET_HALF_SIZE - 2.0f);
 
     for (int frame = 1; frame <= SHOT_LOOK_AHEAD; ++frame) {
         bullet += velocity;
@@ -430,9 +500,9 @@ bool Bot::bulletWillHit() const {
 }
 
 bool Bot::flameWillHit() const {
-    sf::Vector2f toEnemy = m_enemy->getPosition() - m_me->getPosition();
+    sf::Vector2f toEnemy = m_enemyPosition - m_me->getPosition();
     float difference = differenceDeg(m_me->getTurretRotation(), rotationTo(toEnemy));
-    return toEnemy.length() < FLAME_REACH && std::abs(difference) < 20.0f;
+    return toEnemy.length() < m_me->getFlameReach() && std::abs(difference) < 20.0f;
 }
 
 // --- ГЕОМЕТРІЯ ---
@@ -447,8 +517,14 @@ sf::FloatRect Bot::bodyBox(sf::Vector2f position, sf::Angle rotation) const {
     return { position - boxSize / 2.0f, boxSize };
 }
 
+// Місце, яке займав би ворожий танк у цій точці
+sf::FloatRect Bot::getEnemyBox(sf::Vector2f position) const {
+    sf::Vector2f size = m_enemy->getBounds().size;
+    return { position - size / 2.0f, size };
+}
+
 bool Bot::hitsObstacle(const sf::FloatRect& box) const {
-    for (const auto& block : *m_obstacles) {
+    for (const auto& block : m_map->obstacles) {
         if (overlaps(box, block.getGlobalBounds())) return true;
     }
     return false;
@@ -456,7 +532,7 @@ bool Bot::hitsObstacle(const sf::FloatRect& box) const {
 
 // Чи долетить куля з from у to, не зачепивши стіну
 bool Bot::isPathClear(sf::Vector2f from, sf::Vector2f to) const {
-    for (const auto& block : *m_obstacles) {
+    for (const auto& block : m_map->obstacles) {
         if (segmentHitsRect(from, to, expand(block.getGlobalBounds(), BULLET_HALF_SIZE))) return false;
     }
     return true;

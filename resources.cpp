@@ -24,14 +24,31 @@ Resources::Resources() {
     loadFont(font, "arial.ttf");
 
     // Щоб додати новий скін, достатньо дописати рядок сюди
-    addSkin("Default", "tank_body.png");
-    addSkin("Armor 2", "tank_body2.png");
+    addSkin(sf::Color(200, 200, 200), "tank_turbo.png", "tank_body.png", "tank_heavy.png");
+    addSkin(sf::Color(10, 60, 25), "tank_turbo2.png", "tank_body2.png", "tank_heavy2.png");
 
     loadTexture(turret, "tank_turret.png");
     loadTexture(doubleTurret, "dulo1.png");
     loadTexture(flameTurret, "flamethrower_turret.png");
+    loadTexture(laserTurret, "laser_turret.png");
+    loadTexture(bush, "bush.png");
     loadTexture(bullet, "bullet.png");
     loadTexture(doubleBullet, "bullet2.png");
+
+    loadTexture(steelPlates, "map_steel.png");
+    steelPlates.setRepeated(true);      // за краєм картинки починається вона ж
+    loadTexture(linkFront, "map_link1.png");
+    loadTexture(linkSide, "map_link2.png");
+    loadTexture(gear, "map_gear.png");
+    loadTexture(levelPlate, "map_node.png");
+    loadTexture(bossPlate, "map_boss.png");
+    loadTexture(lock, "map_lock.png");
+    loadTexture(glow, "map_glow.png");
+
+    // Картинки мапи малюються зменшеними й повернутими, згладжування прибирає сходинки
+    for (sf::Texture* texture : { &linkFront, &linkSide, &gear, &levelPlate, &bossPlate, &lock, &glow }) {
+        texture->setSmooth(true);
+    }
 
     loadSound(engine, "engine.wav");
     loadSound(shoot, "shoot.wav");
@@ -45,9 +62,24 @@ Resources::Resources() {
     loadSound(flameStop, "flamethrower_stop.wav");
 }
 
-void Resources::addSkin(const std::string& name, const std::string& path) {
+void Resources::addSkin(sf::Color color, const std::string& turboPath, const std::string& mediumPath, const std::string& heavyPath) {
     Skin skin;
-    skin.name = name;
-    loadTexture(skin.texture, path);
-    skins.push_back(std::move(skin));     // передаємо картинку без зайвого копіювання
+    skin.color = color;
+    loadTexture(skin.bodies[static_cast<std::size_t>(HullType::TURBO)], turboPath);
+    loadTexture(skin.bodies[static_cast<std::size_t>(HullType::MEDIUM)], mediumPath);
+    loadTexture(skin.bodies[static_cast<std::size_t>(HullType::HEAVY)], heavyPath);
+    skins.push_back(std::move(skin));     // передаємо картинки без зайвого копіювання
+}
+
+const sf::Texture& Resources::getBody(HullType hull, std::size_t skin) const {
+    return skins[skin].bodies[static_cast<std::size_t>(hull)];
+}
+
+const sf::Texture& Resources::getTurret(WeaponType weapon) const {
+    switch (weapon) {
+    case WeaponType::DOUBLE: return doubleTurret;
+    case WeaponType::FLAMETHROWER: return flameTurret;
+    case WeaponType::LASER: return laserTurret;
+    default: return turret;
+    }
 }

@@ -1,0 +1,24 @@
+#include "loadout.h"
+
+const HullStats& getHullStats(HullType type) {
+    // static: створюються один раз, при першому виклику
+    //                             назва    швидк.  поворот  HP      нітро    вежа
+    static const HullStats turbo{  "Turbo",  1.2f,   1.0f,    80.0f, 180.0f,  0.2f };
+    static const HullStats medium{ "Medium", 1.0f,   0.8f,   100.0f, 100.0f,  0.2f };
+    static const HullStats heavy{  "Heavy",  0.8f,   0.6f,   130.0f,  80.0f,  0.26f };
+
+    switch (type) {
+    case HullType::TURBO: return turbo;
+    case HullType::HEAVY: return heavy;
+    default: return medium;
+    }
+}
+
+std::string getWeaponName(WeaponType type) {
+    switch (type) {
+    case WeaponType::DOUBLE: return "Double Barrel";
+    case WeaponType::FLAMETHROWER: return "Flamethrower";
+    case WeaponType::LASER: return "Laser";
+    default: return "Classic";
+    }
+}

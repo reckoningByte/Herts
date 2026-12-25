@@ -21,6 +21,11 @@
   <ItemGroup>
     <ClCompile Include="bot.cpp" />
     <ClCompile Include="bullet.cpp" />
+    <ClCompile Include="levels.cpp" />
+    <ClCompile Include="progress.cpp" />
+    <ClCompile Include="level_map.cpp" />
+    <ClCompile Include="loadout.cpp" />
+    <ClCompile Include="loadout_panel.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="tank.cpp" />
     <ClCompile Include="game.cpp" />
@@ -35,6 +40,11 @@
     <ClInclude Include="tank.h" />
     <ClInclude Include="config.h" />
     <ClInclude Include="game.h" />
+    <ClInclude Include="levels.h" />
+    <ClInclude Include="progress.h" />
+    <ClInclude Include="level_map.h" />
+    <ClInclude Include="loadout.h" />
+    <ClInclude Include="loadout_panel.h" />
     <ClInclude Include="map.h" />
     <ClInclude Include="resources.h" />
     <ClInclude Include="setup_menu.h" />
