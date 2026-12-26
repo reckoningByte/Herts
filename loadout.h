@@ -31,11 +31,16 @@ struct HullStats {
     float turretScale;      // масштаб вежі: на більшому корпусі вона більша
 };
 
+// Номери скінів у Resources::skins
+inline constexpr std::size_t GRAY_SKIN = 0;        // боти
+inline constexpr std::size_t GREEN_SKIN = 1;
+inline constexpr std::size_t BLUE_SKIN = 2;        // гравець
+
 // Усе, що гравець вибирає перед боєм
 struct Loadout {
     WeaponType weapon = WeaponType::CLASSIC;
     HullType hull = HullType::MEDIUM;
-    std::size_t skin = 0;   // номер у Resources::skins
+    std::size_t skin = BLUE_SKIN;
 };
 
 const HullStats& getHullStats(HullType type);

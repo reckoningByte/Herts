@@ -1,9 +1,11 @@
 #include "game.h"
 #include "config.h"
+#include <cmath>
 #include <string>
 
 namespace {
     const int WINS_NEEDED = 2;      // скільки раундів треба виграти, щоб перемогти в матчі
+    const float NEXT_ROUND_DELAY = 5.0f;    // через скільки секунд наступний раунд почнеться сам
 
     const sf::Color GREEN(40, 160, 60);
     const sf::Color GREEN_HOVERED(60, 200, 80);
@@ -52,16 +54,21 @@ Game::Game()
     m_friendButton(createCenteredButton(m_resources.font, "WITH A FRIEND", 18, { 200.0f, 44.0f }, { 400.0f, 395.0f }, 2.0f)),
     m_levelMap(m_resources),
     m_setupMenu(m_resources),
+    m_intro(m_resources),
+    m_pauseMenu(m_resources),
     m_menuButton(createCenteredButton(m_resources.font, "MENU", 18, { 140.0f, 36.0f }, { 0.0f, 0.0f }, 2.0f)),
-    m_nextButton(createCenteredButton(m_resources.font, "NEXT ROUND", 18, { 180.0f, 40.0f }, { 0.0f, 0.0f }, 2.0f)),
+    m_nextButton(createCenteredButton(m_resources.font, "NEXT ROUND", 18, { 210.0f, 40.0f }, { 0.0f, 0.0f }, 2.0f)),
     m_scoreText(createText(m_resources.font, "", 20, { 0.0f, 0.0f })),
     m_winText(createText(m_resources.font, "", 36, { 0.0f, 0.0f }, sf::Color::Yellow)),
+    m_roundEndSound(m_resources.roundEnd),
+    m_matchWinSound(m_resources.matchWin),
     m_controls1(createControls1()),
     m_controls2(createControls2()),
     m_player1(m_resources, 1),
     m_player2(m_resources, 2)
 {
     m_window.setFramerateLimit(60);
+    m_window.setKeyRepeatEnabled(false);        // затиснута клавіша - одне натискання, інакше пауза блимала б
     m_title.setStyle(sf::Text::Bold);
     centerOrigin(m_title);
     m_winText.setStyle(sf::Text::Bold);
@@ -101,6 +108,17 @@ void Game::handleEvents() {
                 handleClick();
             }
         }
+        else if (const auto* mouseRelease = event->getIf<sf::Event::MouseButtonReleased>()) {
+            if (mouseRelease->button == sf::Mouse::Button::Left) {
+                m_mouseControl.releaseShoot();
+            }
+        }
+        else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>()) {
+            bool isFighting = m_state == GameState::PLAYING && !m_isPaused && !m_intro.isActive();
+            if (isFighting && wheel->wheel == sf::Mouse::Wheel::Vertical) {
+                m_mouseControl.turnWheel(wheel->delta);
+            }
+        }
         else if (const auto* keyPress = event->getIf<sf::Event::KeyPressed>()) {
             handleKey(keyPress->code);
         }
@@ -131,6 +149,8 @@ void Game::handleResize(sf::Vector2u windowSize) {
 
     m_levelMap.setField(m_field);
     m_setupMenu.setField(m_field);
+    m_intro.setField(m_field);
+    m_pauseMenu.setField(m_field);
 
     placeBattleUi();
 }
@@ -189,24 +209,64 @@ void Game::handleClick() {
 }
 
 void Game::handleBattleClick() {
-    if (m_menuButton.contains(m_mousePos)) {
+    if (m_isPaused) {
+        // Поки пауза, працюють лише кнопки її меню
+        auto action = m_pauseMenu.handleClick(m_mousePos);
+        if (action == PauseAction::CONTINUE) setPaused(false);
+        if (action == PauseAction::RESTART) startMatch(m_mode);
+        if (action == PauseAction::EXIT) exitBattle();
+        return;
+    }
+
+    if (canPause() && m_pauseMenu.isPauseClicked(m_mousePos)) {
+        setPaused(true);
+    }
+    else if (isMatchOver() && m_menuButton.contains(m_mousePos)) {
         exitBattle();
     }
     else if (m_winner != 0 && m_nextButton.contains(m_mousePos)) {
-        if (isLevelWon()) {
-            exitBattle();
-        }
-        else if (isMatchOver()) {
-            startMatch(m_mode);
-        }
-        else {
-            startRound();
-        }
+        pressNextButton();
+    }
+    else {
+        m_mouseControl.pressShoot();    // клацнули не по кнопці, отже це постріл
+    }
+}
+
+// Нижня кнопка після раунду. Її натискають мишею або клавішею Enter
+void Game::pressNextButton() {
+    if (isLevelWon()) {
+        exitBattle();
+    }
+    else if (isMatchOver()) {
+        startMatch(m_mode);
+    }
+    else {
+        startRound();
     }
 }
 
 void Game::handleKey(sf::Keyboard::Key key) {
     if (m_state != GameState::PLAYING) return;
+
+    if (key == sf::Keyboard::Key::Escape || key == sf::Keyboard::Key::P) {
+        if (canPause()) setPaused(!m_isPaused);
+        return;
+    }
+    if (m_isPaused) return;
+
+    if (key == sf::Keyboard::Key::Enter && m_winner != 0) {
+        pressNextButton();
+        return;
+    }
+
+    if (m_intro.isActive()) {
+        // Enter пропускає заставку, решта клавіш поки не діє
+        if (key == sf::Keyboard::Key::Enter) {
+            m_intro.skip();
+            placeTanksForIntro();
+        }
+        return;
+    }
 
     if (key == m_controls1.laserToggle) {
         m_player1.toggleLaser();
@@ -229,11 +289,13 @@ void Game::startMatch(GameMode mode) {
         m_player2.setLoadout(level.botLoadout, level.botHealth);
         m_map = createMap(level.map);
         m_menuButton.setLabel("MAP");
+        m_pauseMenu.setExitLabel("MAP");
     }
     else {
         m_player2.setLoadout(m_loadout2);
         m_map = createMap(m_setupMenu.getMap());
         m_menuButton.setLabel("MENU");
+        m_pauseMenu.setExitLabel("MENU");
     }
 
     m_wins1 = 0;
@@ -244,14 +306,72 @@ void Game::startMatch(GameMode mode) {
 
 // Новий раунд: танки цілі й на своїх місцях, рахунок і карта ті самі
 void Game::startRound() {
-    // Танки стартують біля лівого і правого краю поля
-    float centerY = m_field.getCenter().y;
-    m_player1.reset({ m_field.position.x + 100.0f, centerY });
-    m_player2.reset({ m_field.position.x + m_field.size.x - 100.0f, centerY });
+    // Точне місце щокадру задає заставка (placeTanksForIntro)
+    m_player1.reset(m_field.getCenter());
+    m_player2.reset(m_field.getCenter());
 
     m_bot.reset(getLevels()[m_levelIndex].botSkill);
+    m_mouseControl.reset();
     m_winner = 0;
+    m_isPaused = false;
     m_state = GameState::PLAYING;
+
+    startIntro();
+    placeTanksForIntro();
+}
+
+// Готує написи на табличці
+void Game::startIntro() {
+    int round = m_wins1 + m_wins2 + 1;
+    bool isFinal = m_wins1 == WINS_NEEDED - 1 && m_wins2 == WINS_NEEDED - 1;
+    std::string title = isFinal ? "FINAL ROUND" : "ROUND " + std::to_string(round);
+
+    std::string subtitle = "FIRST TO " + std::to_string(WINS_NEEDED) + " WINS";
+    if (isBossFight()) {
+        subtitle = "BOSS FIGHT";
+    }
+    else if (m_mode == GameMode::CAMPAIGN) {
+        subtitle = "LEVEL " + std::to_string(m_levelIndex + 1);
+    }
+
+    m_intro.start(title, subtitle, isBossFight());
+}
+
+// Танки виїжджають з-за країв поля один одному назустріч, а дула повертаються на суперника
+void Game::placeTanksForIntro() {
+    const float startOffset = 100.0f;       // де танк починає бій: відстань від краю поля
+    const float driveDistance = 170.0f;     // звідки виїжджає: на стільки далі, вже за екраном
+
+    float drive = m_intro.getDrivePart();
+    float edgeDistance = startOffset - driveDistance * (1.0f - drive);
+    bool isMoving = drive < 1.0f;
+
+    float left = m_field.position.x;
+    float right = left + m_field.size.x;
+    float centerY = m_field.getCenter().y;
+
+    // Кути: 180 - вгору, 270 - праворуч, 90 - ліворуч
+    float turn = 90.0f * m_intro.getTurretPart();
+    m_player1.place({ left + edgeDistance, centerY }, sf::degrees(270.0f), sf::degrees(180.0f + turn), isMoving);
+    m_player2.place({ right - edgeDistance, centerY }, sf::degrees(90.0f), sf::degrees(180.0f - turn), isMoving);
+}
+
+// Після матчу зупиняти вже нічого
+bool Game::canPause() const {
+    return !isMatchOver();
+}
+
+void Game::setPaused(bool isPaused) {
+    m_isPaused = isPaused;
+    m_mouseControl.reset();
+    if (isPaused) {
+        m_player1.pauseSounds();
+        m_player2.pauseSounds();
+    }
+    else {
+        m_player1.resumeSounds();
+        m_player2.resumeSounds();
+    }
 }
 
 bool Game::isMatchOver() const {
@@ -283,13 +403,26 @@ void Game::exitBattle() {
     m_player1.stopSounds();
     m_player2.stopSounds();
     m_winner = 0;
+    m_isPaused = false;
     m_state = (m_mode == GameMode::CAMPAIGN) ? GameState::LEVEL_MAP : GameState::SETUP;
 }
 
 void Game::updateBattle() {
-    checkWinner();
+    if (m_isPaused) return;     // нічого не оновлюємо - усе завмерло
 
-    m_player1.update(readKeyboard(m_controls1), m_map.obstacles, m_field, m_player2);
+    bool wasIntro = m_intro.isActive();
+    m_intro.update();           // і після початку бою: ще мить видно FIGHT!
+    if (wasIntro) {
+        placeTanksForIntro();
+        return;
+    }
+
+    checkWinner();
+    updateNextRound();
+
+    TankInput input1 = readKeyboard(m_controls1);
+    m_mouseControl.addTo(input1);
+    m_player1.update(input1, m_map.obstacles, m_field, m_player2);
 
     TankInput input2;
     if (m_mode == GameMode::CAMPAIGN) {
@@ -336,10 +469,44 @@ void Game::setWinner(int winner) {
 
     if (isLevelWon()) {
         m_levelMap.completeLevel(m_levelIndex);
-        m_nextButton.setLabel("TO THE MAP");
+    }
+
+    // Звук перемоги - лише за виграний матч. Програний ботові матч звучить як звичайний раунд
+    bool isMatchLost = m_mode == GameMode::CAMPAIGN && winner == 2;
+    if (isMatchOver() && !isMatchLost) {
+        m_matchWinSound.play();
     }
     else {
-        m_nextButton.setLabel(isMatchOver() ? "PLAY AGAIN" : "NEXT ROUND");
+        m_roundEndSound.play();
+    }
+    m_nextRoundTime = NEXT_ROUND_DELAY;
+    updateNextButton();
+}
+
+// Відлік до наступного раунду. Після кінця матчу нічого не запускаємо: вирішує гравець
+void Game::updateNextRound() {
+    if (m_winner == 0 || isMatchOver()) return;
+
+    m_nextRoundTime -= FRAME_TIME;
+    if (m_nextRoundTime <= 0.0f) {
+        startRound();
+    }
+    else {
+        updateNextButton();
+    }
+}
+
+void Game::updateNextButton() {
+    if (isLevelWon()) {
+        m_nextButton.setLabel("TO THE MAP");
+    }
+    else if (isMatchOver()) {
+        m_nextButton.setLabel("PLAY AGAIN");
+    }
+    else {
+        // ceil округлює вгору: 2.3 секунди показуємо як 3
+        int seconds = static_cast<int>(std::ceil(m_nextRoundTime));
+        m_nextButton.setLabel("NEXT ROUND (" + std::to_string(seconds) + ")");
     }
 }
 
@@ -402,14 +569,24 @@ void Game::drawBattle() {
     m_player2.draw(m_window);
     drawBushes();       // після танків, щоб кущі їх закривали
 
-    m_menuButton.updateHover(m_mousePos, sf::Color(80, 80, 80), sf::Color(110, 110, 110));
-    m_menuButton.draw(m_window);
+    if (canPause()) {
+        m_pauseMenu.drawPauseButton(m_window, m_mousePos);
+    }
+    else {
+        m_menuButton.updateHover(m_mousePos, sf::Color(80, 80, 80), sf::Color(110, 110, 110));
+        m_menuButton.draw(m_window);
+    }
     m_window.draw(m_scoreText);
+    m_intro.draw(m_window);
 
     if (m_winner != 0) {
         m_window.draw(m_winText);
         m_nextButton.updateHover(m_mousePos, GREEN, GREEN_HOVERED);
         m_nextButton.draw(m_window);
+    }
+
+    if (m_isPaused) {
+        m_pauseMenu.draw(m_window, m_mousePos);
     }
 }
 

@@ -27,6 +27,8 @@ Resources::Resources() {
     addSkin(sf::Color(200, 200, 200), "tank_turbo.png", "tank_body.png", "tank_heavy.png");
     addSkin(sf::Color(10, 60, 25), "tank_turbo2.png", "tank_body2.png", "tank_heavy2.png");
 
+    addSkin(sf::Color(82, 106, 126), "tank_turbo3.png", "tank_body3.png", "tank_heavy3.png");    // сталево-синій
+
     loadTexture(turret, "tank_turret.png");
     loadTexture(doubleTurret, "dulo1.png");
     loadTexture(flameTurret, "flamethrower_turret.png");
@@ -60,6 +62,8 @@ Resources::Resources() {
     loadSound(flameStart, "flamethrower_start.wav");
     loadSound(flameLoop, "flamethrower_loop.wav");
     loadSound(flameStop, "flamethrower_stop.wav");
+    loadSound(roundEnd, "round_end.wav");
+    loadSound(matchWin, "match_win.wav");
 }
 
 void Resources::addSkin(sf::Color color, const std::string& turboPath, const std::string& mediumPath, const std::string& heavyPath) {

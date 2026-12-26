@@ -44,11 +44,8 @@ private:
     void updateEmbers();
     void addEmbers(sf::Vector2f position, int count);
 
-    void drawSprite(sf::RenderWindow& window, const sf::Texture& texture, sf::Vector2f center, float scale,
-        sf::Color color = sf::Color::White, sf::Angle rotation = sf::Angle::Zero) const;
     void drawGlow(sf::RenderWindow& window, sf::Vector2f center, float radius, sf::Color color) const;
     void drawBackground(sf::RenderWindow& window) const;
-    void drawChain(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end, float sag, sf::Color color) const;
     void drawPath(sf::RenderWindow& window, std::size_t index) const;
     void drawLevel(sf::RenderWindow& window, std::size_t index, bool isHovered) const;
     void drawLock(sf::RenderWindow& window, std::size_t index) const;

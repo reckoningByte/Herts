@@ -23,6 +23,10 @@
     <ClCompile Include="bullet.cpp" />
     <ClCompile Include="levels.cpp" />
     <ClCompile Include="progress.cpp" />
+    <ClCompile Include="steel.cpp" />
+    <ClCompile Include="round_intro.cpp" />
+    <ClCompile Include="pause_menu.cpp" />
+    <ClCompile Include="mouse_control.cpp" />
     <ClCompile Include="level_map.cpp" />
     <ClCompile Include="loadout.cpp" />
     <ClCompile Include="loadout_panel.cpp" />
@@ -42,6 +46,10 @@
     <ClInclude Include="game.h" />
     <ClInclude Include="levels.h" />
     <ClInclude Include="progress.h" />
+    <ClInclude Include="steel.h" />
+    <ClInclude Include="round_intro.h" />
+    <ClInclude Include="pause_menu.h" />
+    <ClInclude Include="mouse_control.h" />
     <ClInclude Include="level_map.h" />
     <ClInclude Include="loadout.h" />
     <ClInclude Include="loadout_panel.h" />

@@ -22,8 +22,8 @@ namespace {
         true        // avoidsAim
     };
 
-    const Loadout SOLDIER_TANK{ WeaponType::CLASSIC, HullType::MEDIUM, 1 };
-    const Loadout BOSS_TANK{ WeaponType::CLASSIC, HullType::HEAVY, 1 };
+    const Loadout SOLDIER_TANK{ WeaponType::CLASSIC, HullType::MEDIUM, GRAY_SKIN };
+    const Loadout BOSS_TANK{ WeaponType::CLASSIC, HullType::HEAVY, GRAY_SKIN };
 }
 
 const std::vector<Level>& getLevels() {

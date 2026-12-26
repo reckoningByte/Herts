@@ -1,6 +1,7 @@
 #include "level_map.h"
 #include "config.h"
 #include "progress.h"
+#include "steel.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -11,8 +12,6 @@ namespace {
     const float LEVEL_RADIUS = 36.0f;
     const float BOSS_RADIUS = 54.0f;
 
-    const float LINK_STEP = 15.0f;          // відстань між ланками ланцюга
-    const float LINK_SCALE = 0.5f;
     const float SHAKE_TIME = 0.4f;          // скільки трясеться замок після кліку, у секундах
     const float UNLOCK_TIME = 1.3f;         // скільки триває падіння замка
     const float UNLOCK_SHAKE = 0.5f;        // з них перші пів секунди замок лише трясеться
@@ -167,7 +166,7 @@ void LevelMap::draw(sf::RenderWindow& window, sf::Vector2f mousePos, const Loado
     float top = m_field.position.y - 10.0f;
     for (float x : { 40.0f, LoadoutPanel::WIDTH - 40.0f }) {
         sf::Vector2f hook = m_panelPosition + sf::Vector2f(x, 0.0f);
-        drawChain(window, { hook.x, top }, hook, 0.0f, STEEL);
+        drawChain(window, m_resources, { hook.x, top }, hook, 0.0f, STEEL);
     }
     m_panel.draw(window, loadout);
 
@@ -175,18 +174,6 @@ void LevelMap::draw(sf::RenderWindow& window, sf::Vector2f mousePos, const Loado
     window.draw(m_title);
     m_backButton.updateHover(mousePos, sf::Color(70, 74, 80), sf::Color(110, 115, 122));
     m_backButton.draw(window);
-}
-
-void LevelMap::drawSprite(sf::RenderWindow& window, const sf::Texture& texture, sf::Vector2f center, float scale,
-    sf::Color color, sf::Angle rotation) const
-{
-    sf::Sprite sprite(texture);
-    sprite.setOrigin(sf::Vector2f(texture.getSize()) / 2.0f);
-    sprite.setPosition(center);
-    sprite.setScale({ scale, scale });
-    sprite.setColor(color);
-    sprite.setRotation(rotation);
-    window.draw(sprite);
 }
 
 // Світіння. BlendAdd додає колір до того, що вже намальовано, тому воно схоже на світло
@@ -225,27 +212,7 @@ void LevelMap::drawBackground(sf::RenderWindow& window) const {
         float width = m_panelPosition.x - left;
         float swing = std::sin(m_time * 1.1f + static_cast<float>(i) * 1.7f) * 0.08f * lengths[i];
         sf::Vector2f hook(left + width * hooks[i], m_field.position.y - 6.0f);
-        drawChain(window, hook, hook + sf::Vector2f(swing, lengths[i]), 0.0f, DARK_STEEL);
-    }
-}
-
-// Ланцюг між двома точками. sag - на скільки пікселів він провисає посередині
-void LevelMap::drawChain(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end, float sag, sf::Color color) const {
-    // Точка ланцюга: part = 0 - початок, 1 - кінець. 4*p*(1-p) дорівнює 1 посередині і 0 на кінцях
-    auto pointAt = [&](float part) {
-        sf::Vector2f point = start + (end - start) * part;
-        point.y += sag * 4.0f * part * (1.0f - part);
-        return point;
-    };
-
-    int count = std::max(static_cast<int>((end - start).length() / LINK_STEP), 1);
-    for (int i = 0; i <= count; ++i) {
-        float part = static_cast<float>(i) / static_cast<float>(count);
-        sf::Vector2f direction = pointAt(part + 0.01f) - pointAt(part - 0.01f);
-
-        // Ланки чергуються: одна до нас широким боком, наступна вузьким
-        const sf::Texture& texture = (i % 2 == 0) ? m_resources.linkFront : m_resources.linkSide;
-        drawSprite(window, texture, pointAt(part), LINK_SCALE, color, direction.angle());
+        drawChain(window, m_resources, hook, hook + sf::Vector2f(swing, lengths[i]), 0.0f, DARK_STEEL);
     }
 }
 
@@ -256,7 +223,7 @@ void LevelMap::drawPath(sf::RenderWindow& window, std::size_t index) const {
     float sag = 22.0f + 5.0f * std::sin(m_time * 1.3f + static_cast<float>(index));
 
     bool isOpen = !isLocked(index);
-    drawChain(window, start, end, sag, isOpen ? STEEL : DARK_STEEL);
+    drawChain(window, m_resources, start, end, sag, isOpen ? STEEL : DARK_STEEL);
     if (!isOpen) return;
 
     // По відкритому ланцюгу біжать розпечені вогники

@@ -36,6 +36,18 @@
     <ClCompile Include="progress.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="steel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="round_intro.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="pause_menu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="mouse_control.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="level_map.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -78,6 +90,18 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="progress.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="steel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="round_intro.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="pause_menu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="mouse_control.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="level_map.h">

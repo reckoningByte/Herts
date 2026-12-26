@@ -54,6 +54,8 @@ public:
     sf::SoundBuffer flameStart;
     sf::SoundBuffer flameLoop;
     sf::SoundBuffer flameStop;
+    sf::SoundBuffer roundEnd;           // кінець раунду, хто б не переміг
+    sf::SoundBuffer matchWin;           // виграно весь матч
 
     Resources();
 

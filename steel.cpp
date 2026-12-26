@@ -1,0 +1,86 @@
+#include "steel.h"
+#include <algorithm>
+
+namespace {
+    const float LINK_STEP = 15.0f;          // відстань між ланками ланцюга
+    const float LINK_SCALE = 0.5f;
+}
+
+void drawSprite(sf::RenderWindow& window, const sf::Texture& texture, sf::Vector2f center, float scale,
+    sf::Color color, sf::Angle rotation)
+{
+    sf::Sprite sprite(texture);
+    sprite.setOrigin(sf::Vector2f(texture.getSize()) / 2.0f);
+    sprite.setPosition(center);
+    sprite.setScale({ scale, scale });
+    sprite.setColor(color);
+    sprite.setRotation(rotation);
+    window.draw(sprite);
+}
+
+void drawChain(sf::RenderWindow& window, const Resources& resources, sf::Vector2f start, sf::Vector2f end,
+    float sag, sf::Color color)
+{
+    // Точка ланцюга: part = 0 - початок, 1 - кінець. 4*p*(1-p) дорівнює 1 посередині і 0 на кінцях
+    auto pointAt = [&](float part) {
+        sf::Vector2f point = start + (end - start) * part;
+        point.y += sag * 4.0f * part * (1.0f - part);
+        return point;
+    };
+
+    int count = std::max(static_cast<int>((end - start).length() / LINK_STEP), 1);
+    for (int i = 0; i <= count; ++i) {
+        float part = static_cast<float>(i) / static_cast<float>(count);
+        sf::Vector2f direction = pointAt(part + 0.01f) - pointAt(part - 0.01f);
+
+        // Ланки чергуються: одна до нас широким боком, наступна вузьким
+        const sf::Texture& texture = (i % 2 == 0) ? resources.linkFront : resources.linkSide;
+        drawSprite(window, texture, pointAt(part), LINK_SCALE, color, direction.angle());
+    }
+}
+
+void drawHangingPlate(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center,
+    sf::Vector2f size, float ceilingY, sf::Color borderColor)
+{
+    sf::Vector2f half = size / 2.0f;
+
+    for (float side : { -1.0f, 1.0f }) {
+        // Перший кінець рухається разом із табличкою, тому довжина ланцюга стала і ланки не "повзуть"
+        sf::Vector2f hook = center + sf::Vector2f(side * (half.x - 22.0f), -half.y);
+        sf::Vector2f top = hook;
+        while (top.y > ceilingY) {
+            top.y -= LINK_STEP * 2.0f;
+        }
+        if (top.y < hook.y) drawChain(window, resources, hook, top);
+    }
+
+    sf::RectangleShape plate(size);
+    plate.setOrigin(half);
+    plate.setPosition(center);
+    plate.setFillColor(sf::Color(44, 47, 52, 245));
+    plate.setOutlineThickness(4.0f);
+    plate.setOutlineColor(borderColor);
+    window.draw(plate);
+
+    // Світла смуга зверху і темна знизу дають об'єм
+    sf::RectangleShape edge({ size.x, 3.0f });
+    edge.setPosition(center - half);
+    edge.setFillColor(sf::Color(95, 100, 108));
+    window.draw(edge);
+    edge.setPosition(center + sf::Vector2f(-half.x, half.y - 3.0f));
+    edge.setFillColor(sf::Color(24, 26, 29));
+    window.draw(edge);
+
+    // Заклепки по кутах
+    for (float x : { -1.0f, 1.0f }) {
+        for (float y : { -1.0f, 1.0f }) {
+            sf::CircleShape rivet(4.0f);
+            rivet.setOrigin({ 4.0f, 4.0f });
+            rivet.setPosition(center + sf::Vector2f(x * (half.x - 13.0f), y * (half.y - 13.0f)));
+            rivet.setFillColor(sf::Color(140, 146, 154));
+            rivet.setOutlineThickness(1.0f);
+            rivet.setOutlineColor(sf::Color(20, 22, 25));
+            window.draw(rivet);
+        }
+    }
+}

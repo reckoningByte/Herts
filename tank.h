@@ -49,6 +49,7 @@ struct TankInput {
     bool right = false;
     bool turretLeft = false;
     bool turretRight = false;
+    float turretTurn = 0.0f;            // поворот дула колесом миші, у градусах
     bool shoot = false;
     bool nitro = false;
 };
@@ -131,6 +132,7 @@ private:
 
     // Підготовка в конструкторі
     void setupSounds();
+    std::vector<sf::Sound*> getSounds();
     void setupBars();
     void setupLaser();
     void setWeapon(WeaponType type);
@@ -142,6 +144,7 @@ private:
     void updateBodyRotation(const Obstacles& obstacles, const Tank& enemy);
     void updateTurretRotation();
     float updateNitro();
+    void updateNitroAmount(bool hasMoved);
     void updateMovement(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy, float speed);
     void updateEngineSound(bool isMoving);
     void tryMove(sf::Vector2f offset, const Obstacles& obstacles, const Tank& enemy);
@@ -201,6 +204,9 @@ public:
     void update(const TankInput& input, const Obstacles& obstacles, const sf::FloatRect& field, Tank& enemy);
     void draw(sf::RenderWindow& window) const;
     void reset(sf::Vector2f startPosition);
+
+    // Ставить танк напряму, без керування і перевірки стін: для заставки перед раундом
+    void place(sf::Vector2f position, sf::Angle bodyRotation, sf::Angle turretRotation, bool isMoving);
     void setNitroBarPosition(sf::Vector2f position);
 
     // Ставить вибрані дуло, корпус і скін. Здоров'я оновить reset().
@@ -210,6 +216,8 @@ public:
     void takeDamage(float damage);
     void createSparks(sf::Vector2f position, sf::Color color, int count = 8);
     void stopSounds();
+    void pauseSounds();
+    void resumeSounds();
 
     bool isDead() const { return m_hp <= 0.0f; }
     float getDamage() const { return m_damage; }

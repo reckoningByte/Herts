@@ -1,6 +1,7 @@
 #ifndef GAME_H
 #define GAME_H
 
+#include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
 #include <cstddef>
 #include <string>
@@ -8,7 +9,10 @@
 #include "level_map.h"
 #include "loadout.h"
 #include "map.h"
+#include "mouse_control.h"
+#include "pause_menu.h"
 #include "resources.h"
+#include "round_intro.h"
 #include "setup_menu.h"
 #include "tank.h"
 #include "ui.h"
@@ -39,8 +43,10 @@ private:
     GameMode m_mode = GameMode::CAMPAIGN;
     std::size_t m_levelIndex = 0;       // рівень, який зараз граємо
     int m_winner = 0;                   // хто виграв раунд: 0 - ще триває, 1 або 2 - номер гравця
+    float m_nextRoundTime = 0.0f;       // скільки секунд до наступного раунду
     int m_wins1 = 0;                    // скільки раундів матчу виграв кожен гравець
     int m_wins2 = 0;
+    bool m_isPaused = false;
     sf::Vector2f m_mousePos;
 
     // Екрани до бою
@@ -52,17 +58,22 @@ private:
 
     // Що вибрали гравці
     Loadout m_loadout1;
-    Loadout m_loadout2;
+    Loadout m_loadout2{ WeaponType::CLASSIC, HullType::MEDIUM, GREEN_SKIN };    // щоб гравці відрізнялися
 
     // Елементи екрана бою
-    Button m_menuButton;
+    RoundIntro m_intro;                 // заставка перед раундом
+    PauseMenu m_pauseMenu;
+    Button m_menuButton;                // з'являється після матчу на місці кнопки паузи
     Button m_nextButton;                // наступний раунд, новий матч або назад на мапу
     sf::Text m_scoreText;
     sf::Text m_winText;
+    sf::Sound m_roundEndSound;
+    sf::Sound m_matchWinSound;
 
     // Ігрові об'єкти
     TankControls m_controls1;
     TankControls m_controls2;
+    MouseControl m_mouseControl;        // друге керування першого гравця
     Tank m_player1;
     Tank m_player2;
     Bot m_bot;                          // керує другим танком у режимі CAMPAIGN
@@ -80,6 +91,10 @@ private:
     // Логіка бою. Матч складається з раундів і триває до WINS_NEEDED перемог (game.cpp)
     void startMatch(GameMode mode);
     void startRound();
+    void startIntro();
+    void placeTanksForIntro();
+    bool canPause() const;
+    void setPaused(bool isPaused);
     bool isMatchOver() const;
     void updateScoreText();
     void exitBattle();
@@ -87,6 +102,9 @@ private:
     void updateBattle();
     void checkWinner();
     void setWinner(int winner);
+    void updateNextRound();
+    void updateNextButton();
+    void pressNextButton();
     std::string getPlayerName(int player) const;
     bool isBossFight() const;
     void handleBulletHits(Tank& shooter, Tank& target);

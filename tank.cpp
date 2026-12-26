@@ -168,6 +168,19 @@ void Tank::reset(sf::Vector2f startPosition) {
     // Білий колір означає "без відтінку": прибираємо кіптяву з минулого раунду
     m_bodySprite.setColor(sf::Color::White);
     m_turretSprite.setColor(sf::Color::White);
+
+    m_laserSight.setSize({ 0.0f, 0.0f });       // промінь з минулого раунду вже недійсний
+}
+
+void Tank::place(sf::Vector2f position, sf::Angle bodyRotation, sf::Angle turretRotation, bool isMoving) {
+    m_bodySprite.setPosition(position);
+    m_bodySprite.setRotation(bodyRotation);
+    m_turretSprite.setPosition(position);
+    m_turretSprite.setRotation(turretRotation);
+
+    updateEngineSound(isMoving);
+    updateBars();
+    setBarFill(m_nitroBarFill, NITRO_BAR_SIZE, m_nitro / m_hull.maxNitro);
 }
 
 void Tank::setLoadout(const Loadout& loadout, float healthFactor) {
@@ -256,7 +269,11 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
     updateBodyRotation(obstacles, enemy);
     updateTurretRotation();
     float speed = updateNitro();
+
+    sf::Vector2f oldPosition = getPosition();
     updateMovement(obstacles, field, enemy, speed);
+    bool hasMoved = (getPosition() - oldPosition).length() > 0.01f;
+    updateNitroAmount(hasMoved);
 
     if (m_weapon == WeaponType::LASER) {
         updateLaserSight(obstacles, field, enemy);
@@ -308,24 +325,33 @@ void Tank::updateBodyRotation(const Obstacles& obstacles, const Tank& enemy) {
 }
 
 void Tank::updateTurretRotation() {
-    if (m_input.turretLeft) {
-        m_turretSprite.rotate(sf::degrees(-TURRET_ROTATION_SPEED));
-    }
-    if (m_input.turretRight) {
-        m_turretSprite.rotate(sf::degrees(TURRET_ROTATION_SPEED));
-    }
+    float turn = m_input.turretTurn;
+    if (m_input.turretLeft) turn -= TURRET_ROTATION_SPEED;
+    if (m_input.turretRight) turn += TURRET_ROTATION_SPEED;
+
+    // Колесо разом із клавішею не крутить дуло швидше, ніж сама клавіша
+    turn = std::clamp(turn, -TURRET_ROTATION_SPEED, TURRET_ROTATION_SPEED);
+    m_turretSprite.rotate(sf::degrees(turn));
 }
 
-// Витрачає або відновлює нітро і повертає швидкість танка в цьому кадрі
+// Вирішує, чи ввімкнене нітро, і повертає швидкість танка в цьому кадрі
 float Tank::updateNitro() {
     // Клавішу відпустили: нітро знову можна вмикати
     if (!m_input.nitro) {
         m_isNitroLocked = false;
     }
 
-    m_isNitroOn = m_input.nitro && !m_isNitroLocked && m_nitro > 0.0f;
+    // Вперед і назад водночас гасять одне одного, тому танк стоїть
+    bool isDriving = m_input.up != m_input.down;
+    m_isNitroOn = m_input.nitro && isDriving && !m_isNitroLocked && m_nitro > 0.0f;
 
-    if (m_isNitroOn) {
+    return m_isNitroOn ? m_hull.speed * NITRO_FACTOR : m_hull.speed;
+}
+
+// Викликати після руху: нітро витрачається, лише якщо танк справді зрушив з місця.
+// Коли він стоїть або вперся в стіну, нітро відновлюється
+void Tank::updateNitroAmount(bool hasMoved) {
+    if (m_isNitroOn && hasMoved) {
         m_nitro = std::max(m_nitro - 0.8f, 0.0f);
 
         // Скінчилося: далі лише відновлюється, навіть якщо клавішу ще тримають
@@ -338,7 +364,6 @@ float Tank::updateNitro() {
     }
 
     setBarFill(m_nitroBarFill, NITRO_BAR_SIZE, m_nitro / m_hull.maxNitro);
-    return m_isNitroOn ? m_hull.speed * NITRO_FACTOR : m_hull.speed;
 }
 
 void Tank::updateMovement(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy, float speed) {
@@ -877,14 +902,30 @@ void Tank::updateBars() {
     setBarFill(m_heatBarFill, FUEL_BAR_SIZE, m_heat / MAX_HEAT);
 }
 
+// Усі звуки танка одним списком, щоб керувати ними разом
+std::vector<sf::Sound*> Tank::getSounds() {
+    return { &m_engineSound, &m_shootSound, &m_laserChargeSound, &m_turnOnSound, &m_turnOffSound,
+        &m_flameStartSound, &m_flameLoopSound, &m_flameStopSound, &m_sparkySound };
+}
+
 void Tank::stopSounds() {
-    m_engineSound.stop();
-    m_shootSound.stop();
-    m_laserChargeSound.stop();
-    m_flameLoopSound.stop();
-    m_turnOnSound.stop();
-    m_turnOffSound.stop();
-    m_sparkySound.stop();
+    for (sf::Sound* sound : getSounds()) {
+        sound->stop();
+    }
+}
+
+void Tank::pauseSounds() {
+    for (sf::Sound* sound : getSounds()) {
+        if (sound->getStatus() == sf::Sound::Status::Playing) sound->pause();
+    }
+}
+
+// Продовжує лише ті звуки, що стоять на паузі. Двигун увімкне сам танк, коли поїде
+void Tank::resumeSounds() {
+    for (sf::Sound* sound : getSounds()) {
+        bool isPaused = sound->getStatus() == sf::Sound::Status::Paused;
+        if (isPaused && sound != &m_engineSound) sound->play();
+    }
 }
 
 // --- МАЛЮВАННЯ ---
@@ -931,6 +972,7 @@ void Tank::draw(sf::RenderWindow& window) const {
 
 void Tank::drawLaserSight(sf::RenderWindow& window) const {
     if (m_weapon != WeaponType::LASER || !m_isLaserSightActive) return;
+    if (m_laserSight.getSize().y == 0.0f) return;       // під час заставки промінь ще не порахований
 
     // Після ввімкнення приціл кілька кадрів блимає
     bool isVisible = !m_isFlickering || static_cast<int>(m_flickerTimer * 100) % 2 == 0;
