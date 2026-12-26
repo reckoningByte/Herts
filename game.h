@@ -107,6 +107,7 @@ private:
     void pressNextButton();
     std::string getPlayerName(int player) const;
     bool isBossFight() const;
+    void handleArcHits(Tank& shooter, Tank& target);
     void handleBulletHits(Tank& shooter, Tank& target);
 
     // Малювання

@@ -3,6 +3,7 @@
 
 #include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
+#include <utility>
 #include <vector>
 #include "bullet.h"
 #include "loadout.h"
@@ -28,6 +29,13 @@ struct FlameParticle {
     sf::Color color;
     bool isSmoke = false;               // дим одразу сірий, а вогонь сіріє наприкінці
     bool stopsAtWalls = false;          // струмінь вогнемета гасне об стіну, а вибух і дим ні
+};
+
+// Розряд, що мить пробігає корпусом танка, враженого EMP
+struct EmpArc {
+    sf::Vector2f start;                 // обидві точки - відносно центру танка
+    sf::Vector2f end;
+    int framesLeft;
 };
 
 struct TankControls {
@@ -92,12 +100,32 @@ private:
     std::vector<Bullet> m_bullets;
     int m_revealTimer = 0;              // скільки ще кадрів постріл видає танк, що сховався в кущі
 
-    // Перегрів дула (Classic, Double, Laser). У вогнемета замість нього паливо
+    // Перегрів дула (Classic, Laser). У вогнемета замість нього паливо, у Double - перезарядка
     float m_heat = 0.0f;                // від 0 до MAX_HEAT (tank.cpp)
     bool m_isOverheated = false;        // перегрілося: не стріляє, поки не охолоне до нуля
     int m_steamTimer = 0;
     sf::RectangleShape m_heatBarBg;
     sf::RectangleShape m_heatBarFill;
+
+    // Burst: черга з трьох куль
+    int m_burstLeft = 0;                // скільки куль черги ще не вилетіло
+    int m_burstTimer = 0;               // через скільки кадрів наступна
+
+    // Автомат
+    float m_spread = 0.0f;              // наскільки розкидає кулі: від 0 (точно) до 1
+
+    // Подвійне дуло
+    bool m_isHoldingShot = false;       // Charge Shot: кнопку тримають, залп ще не вилетів
+    float m_shotCharge = 0.0f;          // наскільки він натягнутий: від 0 до 1
+    float m_reloadTime = 0.0f;          // скільки кадрів триває поточна перезарядка
+    sf::RectangleShape m_chargeBarBg;
+    sf::RectangleShape m_chargeBarFill;
+    int m_lastPairId = 0;               // Tesla і EMP: номер останньої пари куль
+
+    // Дія чужого EMP на цей танк
+    int m_lastEmpHit = 0;               // номер пари, з якої вже влучила одна куля
+    float m_empTimer = 0.0f;            // скільки ще секунд танк повільний і без нітро
+    std::vector<EmpArc> m_empArcs;
 
     // Лазер
     bool m_isCharging = false;
@@ -135,6 +163,7 @@ private:
     sf::Sound m_flameLoopSound;
     sf::Sound m_flameStopSound;
     sf::Sound m_sparkySound;
+    sf::Sound m_shotChargeSound;
 
     // Підготовка в конструкторі
     void setupSounds();
@@ -165,11 +194,21 @@ private:
     void updateHeatColors();
     void emitSteam();
     float getShotHeat() const;
+    float getShotDamage() const;
+    bool usesChargeShot() const { return m_weapon == WeaponType::DOUBLE && m_version == CHARGE_SHOT; }
+    bool usesReload() const { return m_weapon == WeaponType::DOUBLE; }   // подвійне дуло не гріється, а перезаряджається
     void shootClassic();
+    void updateBurst();
+    bool usesBurst() const { return m_weapon == WeaponType::CLASSIC && m_version == BURST; }
+    void shootAuto();
+    bool usesAuto() const { return m_weapon == WeaponType::CLASSIC && m_version == AUTO; }
     void shootDouble();
+    void updateChargeShot();
+    void updateArcs(const Obstacles& obstacles);
     void startLaserCharge();
     void shootLaser();
-    void addBullet(sf::Vector2f position, const sf::Texture& texture, float speed, bool isBlinking = false);
+    void addBullet(sf::Vector2f position, const sf::Texture& texture, float speed, bool isBlinking = false,
+        float angleOffset = 0.0f);
 
     void updateLaserSight(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy);
     void updateLaserColor(bool hitsEnemy);
@@ -187,6 +226,7 @@ private:
     void updateSparks();
     void updateFlames(const Obstacles& obstacles);
     void updateBurning();
+    void updateEmp();
     void updateLaserFlicker();
 
     // Знищення танка
@@ -195,6 +235,7 @@ private:
     void updateBars();
 
     void drawLaserSight(sf::RenderWindow& window) const;
+    void drawArc(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end) const;
     void drawFlames(sf::RenderWindow& window) const;
     void drawSparks(sf::RenderWindow& window) const;
 
@@ -224,6 +265,7 @@ public:
     void setLoadout(const Loadout& loadout, float healthFactor = 1.0f);
     void toggleLaser();
     void takeDamage(float damage);
+    void hitByEmp(int pairId);              // куля EMP з пари pairId влучила в цей танк
     void ignite(float seconds);             // підпалює. Повторно - оновлює час, а не додає
     void extinguish() { m_burnTimer = 0.0f; }
     void createSparks(sf::Vector2f position, sf::Color color, int count = 8);
@@ -238,13 +280,17 @@ public:
     std::vector<Bullet>& getBullets() { return m_bullets; }
     const std::vector<Bullet>& getBullets() const { return m_bullets; }
 
+    // Пари куль, між якими ще є блискавка
+    std::vector<std::pair<Bullet*, Bullet*>> getArcs();
+
     // Дані про стан танка, потрібні боту
     sf::Vector2f getPosition() const { return m_bodySprite.getPosition(); }
     sf::Vector2f getBodySize() const;       // розмір корпусу без урахування повороту
     sf::Angle getBodyRotation() const { return m_bodySprite.getRotation(); }
     sf::Angle getTurretRotation() const { return m_turretSprite.getRotation(); }
     float getNitro() const { return m_nitro; }
-    float getSpeed() const { return m_hull.speed; }
+    float getSpeed() const;                 // без нітро, але з дією EMP
+    bool usesEmp() const { return m_weapon == WeaponType::DOUBLE && m_version == EMP; }
     float getBodyRotationSpeed() const { return m_hull.rotationSpeed; }
     float getShotSpeed() const;             // швидкість кулі вибраної зброї
     float getFlameReach() const;            // як далеко дістає вогнемет

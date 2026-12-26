@@ -12,7 +12,7 @@ namespace {
 
     // Паузи після пострілу, у кадрах (60 кадрів = 1 секунда)
     const float CLASSIC_COOLDOWN = 40.0f;
-    const float DOUBLE_COOLDOWN = 35.0f;
+    const float DOUBLE_COOLDOWN = 50.0f;        // стартове, EMP і Tesla. У Charge Shot залежить від натягу
     const float LASER_COOLDOWN = 120.0f;
     const float LASER_CHARGE_TIME = 60.0f;
     const float FUEL_COOLDOWN = 90.0f;
@@ -22,11 +22,43 @@ namespace {
     const float DOUBLE_SPEED_FACTOR = 1.1f;
     const float LASER_SPEED_FACTOR = 2.5f;
 
-    // Перегрів. Постріл додає тепло, а щокадру дуло трохи остигає.
+    // Burst: кожна куля слабша за звичайну, але черга з трьох разом сильніша
+    const int BURST_SIZE = 3;
+    const int BURST_INTERVAL = 5;               // кадрів між кулями однієї черги
+    const float BURST_DAMAGE = 12.0f;           // однієї кулі
+    const float BURST_COOLDOWN = 55.0f;         // від початку черги до наступної, у кадрах
+    const float BURST_HEAT = 30.0f;             // за всю чергу
+
+    // Автомат. Перші кулі летять точно, а що довша черга, то більше розкидає
+    const float AUTO_DAMAGE = 7.0f;
+    const float AUTO_COOLDOWN = 10.0f;          // кадрів між кулями: 6 куль за секунду
+    const float AUTO_HEAT = 8.0f;
+    const float AUTO_MAX_SPREAD = 4.0f;         // найбільше відхилення кулі в градусах
+    const float AUTO_SPREAD_PER_SHOT = 0.1f;    // десять куль поспіль - повний розкид
+    const float AUTO_SPREAD_RECOVERY = 0.03f;   // за кадр, коли не стріляє: близько пів секунди
+
+    // Charge Shot: що довше натяг, то швидші й сильніші кулі
+    const float SHOT_CHARGE_TIME = 1.0f;        // секунд до повного натягу
+    const float MIN_CHARGED_SPEED = 0.8f;       // множник швидкості без натягу
+    const float MAX_CHARGED_SPEED = 1.5f;       // і з повним
+    const float MAX_CHARGED_DAMAGE = 30.0f;     // шкода кулі з повним натягом, без нього звичайна
+    // Не перегрівається, натомість довше перезаряджається (у кадрах): сильніший натяг - довша пауза
+    const float MIN_CHARGE_RELOAD = 45.0f;      // близько 0.7 секунди
+    const float MAX_CHARGE_RELOAD = 75.0f;      // 1.2 секунди
+
+    // EMP
+    const float EMP_TIME = 2.0f;                // скільки секунд діє
+    const float EMP_SPEED_FACTOR = 0.5f;        // у скільки разів сповільнює
+
+    // Tesla: кулі розходяться, а між ними блискавка
+    const float TESLA_DAMAGE = 18.0f;           // однієї кулі. Блискавка б'є за обидві
+    const float ARC_DRIFT = 0.75f;              // на скільки пікселів за кадр куля відходить убік
+    const int ARC_DRIFT_FRAMES = 45;
+
+    // Перегрів (Classic і Laser). Постріл додає тепло, а щокадру дуло трохи остигає.
     // Якщо просто тримати кнопку, вистачить на 6-7 пострілів (у лазера на 3)
     const float MAX_HEAT = 100.0f;
     const float CLASSIC_HEAT = 24.0f;
-    const float DOUBLE_HEAT = 24.0f;
     const float LASER_HEAT = 65.0f;
     const float COOLING = 0.25f;                // звичайне остигання за кадр
     const float OVERHEAT_COOLING = 0.6f;        // після перегріву: близько 3 секунд до нуля
@@ -59,6 +91,7 @@ namespace {
     const float FULL_IGNITE_TIME = 0.75f;
     const float BURN_DAMAGE = 5.0f;             // за секунду
 
+    const sf::Color NITRO_COLOR(0, 200, 255);
     const sf::Color BURNT_COLOR(75, 65, 60);    // відтінок згорілого танка
     const int EXPLOSION_FLAMES = 70;            // скільки частинок вогню у вибуху
     const int SMOKE_INTERVAL = 5;               // раз на скільки кадрів згорілий танк димить
@@ -138,7 +171,8 @@ Tank::Tank(const Resources& resources, int playerNumber)
     m_laserChargeSound(resources.laserCharge),
     m_turnOnSound(resources.laserOn), m_turnOffSound(resources.laserOff),
     m_flameStartSound(resources.flameStart), m_flameLoopSound(resources.flameLoop),
-    m_flameStopSound(resources.flameStop), m_sparkySound(resources.doubleShoot)
+    m_flameStopSound(resources.flameStop), m_sparkySound(resources.doubleShoot),
+    m_shotChargeSound(resources.shotCharge)
 {
     m_bodySprite.setScale({ 0.3f, 0.3f });
     setLoadout(Loadout{});      // стандартний танк: Classic на середньому корпусі
@@ -156,13 +190,15 @@ void Tank::setupSounds() {
 
 void Tank::setupBars() {
     setupBar(m_nitroBarBg, m_nitroBarFill, NITRO_BAR_SIZE,
-        sf::Color(30, 30, 30, 200), sf::Color(0, 200, 255), 2.0f, sf::Color::White);
+        sf::Color(30, 30, 30, 200), NITRO_COLOR, 2.0f, sf::Color::White);
     setupBar(m_hpBarBg, m_hpBarFill, HP_BAR_SIZE,
         sf::Color::Red, sf::Color::Green, 1.0f, sf::Color::Black);
     setupBar(m_fuelBarBg, m_fuelBarFill, FUEL_BAR_SIZE,
         sf::Color(40, 40, 40), sf::Color(255, 140, 0), 1.0f, sf::Color::Black);
     setupBar(m_heatBarBg, m_heatBarFill, FUEL_BAR_SIZE,
         sf::Color(40, 40, 40), sf::Color(150, 90, 255), 1.0f, sf::Color::Black);
+    setupBar(m_chargeBarBg, m_chargeBarFill, FUEL_BAR_SIZE,
+        sf::Color(40, 40, 40), sf::Color(80, 200, 255), 1.0f, sf::Color::Black);
 }
 
 // Смужка нітро стоїть у куті поля, а HP і паливо рухаються за танком (updateBars)
@@ -190,6 +226,13 @@ void Tank::reset(sf::Vector2f startPosition) {
     m_fuelCooldownTimer = 0.0f;
     m_flamePower = 0.0f;
     m_flameHoldTimer = 0.0f;
+    m_burstLeft = 0;
+    m_spread = 0.0f;
+    m_isHoldingShot = false;
+    m_shotCharge = 0.0f;
+    m_lastEmpHit = 0;
+    m_empTimer = 0.0f;
+    m_empArcs.clear();
     m_burnTimer = 0.0f;
     m_isUnderFlame = false;
 
@@ -214,6 +257,7 @@ void Tank::reset(sf::Vector2f startPosition) {
     // Білий колір означає "без відтінку": прибираємо кіптяву з минулого раунду
     m_bodySprite.setColor(sf::Color::White);
     m_turretSprite.setColor(sf::Color::White);
+    m_nitroBarFill.setFillColor(NITRO_COLOR);
 
     m_laserSight.setSize({ 0.0f, 0.0f });       // промінь з минулого раунду вже недійсний
 }
@@ -257,10 +301,16 @@ void Tank::setWeapon(WeaponType type) {
     float originYFactor = (type == WeaponType::FLAMETHROWER) ? 0.2f : 0.25f;
     setTurretTexture(m_resources.getTurret(type), originYFactor);
 
+    // Автомат стріляє часто, тому кожен постріл тихіший і вищий
+    m_shootSound.setVolume(usesAuto() ? 50.0f : 100.0f);
+    m_shootSound.setPitch(usesAuto() ? 1.3f : 1.0f);
+
     switch (type) {
     case WeaponType::CLASSIC:
+        m_damage = usesBurst() ? BURST_DAMAGE : usesAuto() ? AUTO_DAMAGE : 20.0f;
+        break;
     case WeaponType::DOUBLE:
-        m_damage = 20.0f;
+        m_damage = (m_version == TESLA) ? TESLA_DAMAGE : 20.0f;
         break;
     case WeaponType::LASER:
         m_damage = 100.0f;
@@ -317,6 +367,7 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
     }
 
     updateLaserFlicker();
+    updateEmp();
     updateBodyRotation(obstacles, enemy);
     updateTurretRotation();
     float speed = updateNitro();
@@ -396,9 +447,13 @@ float Tank::updateNitro() {
 
     // Вперед і назад водночас гасять одне одного, тому танк стоїть
     bool isDriving = m_input.up != m_input.down;
-    m_isNitroOn = m_input.nitro && isDriving && !m_isNitroLocked && m_nitro > 0.0f;
+    m_isNitroOn = m_input.nitro && m_empTimer <= 0.0f && isDriving && !m_isNitroLocked && m_nitro > 0.0f;
 
-    return m_isNitroOn ? m_hull.speed * NITRO_FACTOR : m_hull.speed;
+    return m_isNitroOn ? getSpeed() * NITRO_FACTOR : getSpeed();
+}
+
+float Tank::getSpeed() const {
+    return m_empTimer > 0.0f ? m_hull.speed * EMP_SPEED_FACTOR : m_hull.speed;
 }
 
 // Викликати після руху: нітро витрачається, лише якщо танк справді зрушив з місця.
@@ -493,6 +548,15 @@ void Tank::updateGun() {
     }
 
     bool canShoot = m_shootCooldown <= 0.0f && !m_isCharging && !m_isOverheated;
+    updateBurst();
+    if (!m_input.shoot || m_isOverheated) {
+        m_spread = std::max(m_spread - AUTO_SPREAD_RECOVERY, 0.0f);
+    }
+
+    if (usesChargeShot()) {
+        updateChargeShot();
+        return;
+    }
     if (!canShoot || !m_input.shoot) return;
 
     if (m_weapon == WeaponType::LASER) {
@@ -500,6 +564,9 @@ void Tank::updateGun() {
     }
     else if (m_weapon == WeaponType::DOUBLE) {
         shootDouble();
+    }
+    else if (usesAuto()) {
+        shootAuto();
     }
     else {
         shootClassic();
@@ -509,8 +576,10 @@ void Tank::updateGun() {
 // --- ПЕРЕГРІВ ---
 
 float Tank::getShotHeat() const {
+    if (usesReload()) return 0.0f;
+    if (usesBurst()) return BURST_HEAT;
+    if (usesAuto()) return AUTO_HEAT;
     if (m_weapon == WeaponType::LASER) return LASER_HEAT;
-    if (m_weapon == WeaponType::DOUBLE) return DOUBLE_HEAT;
     return CLASSIC_HEAT;
 }
 
@@ -550,7 +619,7 @@ void Tank::updateHeatColors() {
     if (m_isOverheated && static_cast<int>(m_heat / OVERHEAT_COOLING) / 8 % 2 == 0) {
         barColor = sf::Color(255, 230, 220);
     }
-    m_heatBarFill.setFillColor(barColor);
+    if (!usesReload()) m_heatBarFill.setFillColor(barColor);    // біла смужка перезарядки - в updateBars
 
     // До половини шкали дуло звичайне, далі поступово розжарюється
     float glow = m_isOverheated ? part : std::max(part - 0.5f, 0.0f);
@@ -581,16 +650,28 @@ void Tank::emitSteam() {
 
 float Tank::getShotSpeed() const {
     if (m_weapon == WeaponType::LASER) return m_bulletSpeed * LASER_SPEED_FACTOR;
+    if (usesChargeShot()) {
+        return m_bulletSpeed * (MIN_CHARGED_SPEED + (MAX_CHARGED_SPEED - MIN_CHARGED_SPEED) * m_shotCharge);
+    }
     if (m_weapon == WeaponType::DOUBLE) return m_bulletSpeed * DOUBLE_SPEED_FACTOR;
     return m_bulletSpeed;
 }
 
-void Tank::addBullet(sf::Vector2f position, const sf::Texture& texture, float speed, bool isBlinking) {
+// Шкода однієї кулі. У Charge Shot росте разом із натягом
+float Tank::getShotDamage() const {
+    if (!usesChargeShot()) return m_damage;
+    return m_damage + (MAX_CHARGED_DAMAGE - m_damage) * m_shotCharge;
+}
+
+void Tank::addBullet(sf::Vector2f position, const sf::Texture& texture, float speed, bool isBlinking,
+    float angleOffset)
+{
     // На картинці вежі ствол дивиться вниз, тому до кута додаємо 180 градусів
-    float angleDeg = m_turretSprite.getRotation().asDegrees() + 180.0f;
+    float angleDeg = m_turretSprite.getRotation().asDegrees() + 180.0f + angleOffset;
 
     Bullet bullet(position, angleDeg, m_playerNumber, texture);
     bullet.setSpeed(speed);
+    bullet.setDamage(getShotDamage());
     bullet.setBlinking(isBlinking);
     m_bullets.push_back(bullet);
     m_revealTimer = REVEAL_TIME;
@@ -598,11 +679,43 @@ void Tank::addBullet(sf::Vector2f position, const sf::Texture& texture, float sp
 
 void Tank::shootClassic() {
     addBullet(m_turretSprite.getPosition(), m_resources.bullet, getShotSpeed());
-    m_shootCooldown = CLASSIC_COOLDOWN;
+    m_shootSound.setBuffer(m_resources.shoot);
+    m_shootSound.play();
+
+    // Наступні кулі черги паузи й тепла не додають: це вже зробила перша
+    if (m_burstLeft > 0) return;
+
+    m_shootCooldown = usesBurst() ? BURST_COOLDOWN : CLASSIC_COOLDOWN;
+    addHeat();
+    if (usesBurst()) {
+        m_burstLeft = BURST_SIZE - 1;       // перша куля вже вилетіла
+        m_burstTimer = BURST_INTERVAL;
+    }
+}
+
+void Tank::shootAuto() {
+    float angleOffset = randomFloat(-AUTO_MAX_SPREAD, AUTO_MAX_SPREAD) * m_spread;
+    addBullet(m_turretSprite.getPosition(), m_resources.bullet, getShotSpeed(), false, angleOffset);
+    m_bullets.back().setSizeFactor(0.7f);
+    m_spread = std::min(m_spread + AUTO_SPREAD_PER_SHOT, 1.0f);
+
+    m_shootCooldown = AUTO_COOLDOWN;
     addHeat();
 
     m_shootSound.setBuffer(m_resources.shoot);
     m_shootSound.play();
+}
+
+// Випускає решту куль черги. Кнопку тримати не треба, а дуло можна далі повертати
+void Tank::updateBurst() {
+    if (m_burstLeft == 0) return;
+
+    m_burstTimer--;
+    if (m_burstTimer == 0) {
+        shootClassic();
+        m_burstLeft--;
+        m_burstTimer = BURST_INTERVAL;
+    }
 }
 
 void Tank::shootDouble() {
@@ -614,10 +727,90 @@ void Tank::shootDouble() {
 
     addBullet(center + sideOffset, m_resources.doubleBullet, getShotSpeed(), true);
     addBullet(center - sideOffset, m_resources.doubleBullet, getShotSpeed(), true);
-    m_shootCooldown = DOUBLE_COOLDOWN;
+
+    // Дві останні кулі у списку - цей залп
+    Bullet& first = m_bullets[m_bullets.size() - 2];
+    Bullet& second = m_bullets[m_bullets.size() - 1];
+
+    if (m_version == CHARGE_SHOT) {
+        first.setElectricity(m_shotCharge);
+        second.setElectricity(m_shotCharge);
+    }
+    else if (m_version == EMP) {
+        m_lastPairId++;
+        first.setPair(m_lastPairId, { 0.0f, 0.0f }, 0);
+        second.setPair(m_lastPairId, { 0.0f, 0.0f }, 0);
+        first.setElectricity(1.0f);
+        second.setElectricity(1.0f);
+    }
+    else if (m_version == TESLA) {
+        // Кожна куля відходить у свій бік
+        sf::Vector2f drift = sf::Vector2f(std::cos(angleRad), std::sin(angleRad)) * ARC_DRIFT;
+        m_lastPairId++;
+        first.setPair(m_lastPairId, drift, ARC_DRIFT_FRAMES);
+        second.setPair(m_lastPairId, -drift, ARC_DRIFT_FRAMES);
+    }
+
+    m_reloadTime = DOUBLE_COOLDOWN;
+    m_shootCooldown = m_reloadTime;
     addHeat();
 
     m_sparkySound.play();
+}
+
+// Поки кнопку тримають, залп натягується. Вилітає він, коли її відпустили
+void Tank::updateChargeShot() {
+    if (m_shootCooldown > 0.0f) return;     // спершу повна перезарядка, потім новий натяг
+
+    if (m_input.shoot) {
+        if (!m_isHoldingShot) m_shotChargeSound.play();
+        m_isHoldingShot = true;
+        m_shotCharge = std::min(m_shotCharge + FRAME_TIME / SHOT_CHARGE_TIME, 1.0f);
+        return;
+    }
+
+    if (m_isHoldingShot) {
+        m_shotChargeSound.stop();
+        m_sparkySound.setPitch(1.0f + 0.5f * m_shotCharge);     // сильніший натяг - вищий звук
+        shootDouble();
+
+        m_reloadTime = MIN_CHARGE_RELOAD + (MAX_CHARGE_RELOAD - MIN_CHARGE_RELOAD) * m_shotCharge;
+        m_shootCooldown = m_reloadTime;     // замість звичайної паузи, яку поставив shootDouble
+        m_isHoldingShot = false;
+        m_shotCharge = 0.0f;
+    }
+}
+
+// --- БЛИСКАВКА (TESLA) ---
+
+// Кулі одного залпу стоять у списку поруч, тому досить порівняти сусідні
+std::vector<std::pair<Bullet*, Bullet*>> Tank::getArcs() {
+    std::vector<std::pair<Bullet*, Bullet*>> arcs;
+    if (m_version != TESLA) return arcs;        // у EMP теж є пари, але без блискавки
+
+    for (std::size_t i = 1; i < m_bullets.size(); ++i) {
+        Bullet& first = m_bullets[i - 1];
+        Bullet& second = m_bullets[i];
+        bool isPair = first.getPairId() != 0 && first.getPairId() == second.getPairId();
+        if (isPair && first.isAlive() && second.isAlive()) {
+            arcs.push_back({ &first, &second });
+        }
+    }
+    return arcs;
+}
+
+// Блискавка рветься назавжди, якщо між кулями опинилася стіна. Самі кулі летять далі
+void Tank::updateArcs(const Obstacles& obstacles) {
+    for (auto [first, second] : getArcs()) {
+        sf::Vector2f start = first->getPosition();
+        sf::Vector2f end = second->getPosition();
+        sf::Vector2f stop = stopAtWall(start, end, obstacles);
+        if (stop == end) continue;
+
+        createSparks(stop, sf::Color(130, 210, 255), 8);
+        first->breakPair();
+        second->breakPair();
+    }
 }
 
 void Tank::startLaserCharge() {
@@ -896,6 +1089,57 @@ void Tank::updateBurning() {
     m_isUnderFlame = false;     // якщо струмінь ще тут, ignite() знову поставить true
 }
 
+// --- ДІЯ EMP ---
+
+// Діє, лише коли влучили обидві кулі залпу: перша запам'ятовується, друга вмикає
+void Tank::hitByEmp(int pairId) {
+    if (isDead()) return;
+    if (m_lastEmpHit != pairId) {
+        m_lastEmpHit = pairId;
+        return;
+    }
+
+    // Поки дія триває, нове влучання її не продовжує, інакше з-під EMP було б не вибратися
+    if (m_empTimer > 0.0f) return;
+    m_empTimer = EMP_TIME;
+    m_turnOffSound.play();
+    createSparks(getPosition(), sf::Color(130, 210, 255), 30);
+}
+
+void Tank::updateEmp() {
+    if (m_empTimer <= 0.0f) return;
+    m_empTimer -= FRAME_TIME;
+    m_nitroBarFill.setFillColor(sf::Color(110, 115, 125));      // сіра: нітро вимкнене
+
+    // Кожен розряд живе кілька кадрів. Нові з'являються у випадкову мить і у випадковому місці
+    for (auto& arc : m_empArcs) {
+        arc.framesLeft--;
+    }
+    std::erase_if(m_empArcs, [](const EmpArc& arc) { return arc.framesLeft <= 0; });
+
+    if (std::rand() % 4 == 0) {
+        sf::Vector2f half = getBounds().size * 0.4f;
+        sf::Vector2f start(randomFloat(-half.x, half.x), randomFloat(-half.y, half.y));
+
+        // Кінець недалеко від початку, у випадковий бік, але не за межами корпусу
+        float angle = randomFloat(0.0f, 2.0f * PI);
+        sf::Vector2f end = start + sf::Vector2f(std::cos(angle), std::sin(angle)) * randomFloat(14.0f, 30.0f);
+        end.x = std::clamp(end.x, -half.x, half.x);
+        end.y = std::clamp(end.y, -half.y, half.y);
+        m_empArcs.push_back({ start, end, 4 + std::rand() % 8 });
+    }
+
+    // Час від часу з корпусу сиплються іскри
+    if (std::rand() % 6 == 0) {
+        sf::Vector2f offset(randomFloat(-22.0f, 22.0f), randomFloat(-22.0f, 22.0f));
+        createSparks(getPosition() + offset, sf::Color(130, 210, 255), 4);
+    }
+
+    if (m_empTimer <= 0.0f) {
+        m_nitroBarFill.setFillColor(NITRO_COLOR);
+    }
+}
+
 // --- ЗНИЩЕННЯ ТАНКА ---
 
 // Викликається один раз, у момент загибелі
@@ -956,6 +1200,7 @@ void Tank::updateBullets(const Obstacles& obstacles) {
 
     // Видаляємо всі кулі, які влучили або долетіли до кінця
     std::erase_if(m_bullets, [](const Bullet& bullet) { return !bullet.isAlive(); });
+    updateArcs(obstacles);
 }
 
 void Tank::createSparks(sf::Vector2f position, sf::Color color, int count) {
@@ -1025,16 +1270,31 @@ void Tank::updateBars() {
     m_fuelBarFill.setPosition(fuelPosition);
     setBarFill(m_fuelBarFill, FUEL_BAR_SIZE, m_fuel / m_maxFuel);
 
-    // Паливо буває лише у вогнемета, а перегрів лише в інших дул, тому місце в них спільне
+    // Паливо, перегрів і перезарядка ніколи не бувають в одного дула разом, тому місце в них спільне
     m_heatBarBg.setPosition(fuelPosition);
     m_heatBarFill.setPosition(fuelPosition);
-    setBarFill(m_heatBarFill, FUEL_BAR_SIZE, m_heat / MAX_HEAT);
+    if (usesReload()) {
+        // Повна - можна стріляти. Після пострілу порожніє і заповнюється зліва направо
+        float ready = m_shootCooldown > 0.0f ? 1.0f - m_shootCooldown / m_reloadTime : 1.0f;
+        setBarFill(m_heatBarFill, FUEL_BAR_SIZE, ready);
+        m_heatBarFill.setFillColor(sf::Color::White);
+    }
+    else {
+        setBarFill(m_heatBarFill, FUEL_BAR_SIZE, m_heat / MAX_HEAT);
+    }
+
+    // Натяг Charge Shot - ще вище. Блакитний, а повний - жовтий
+    sf::Vector2f chargePosition = fuelPosition - sf::Vector2f(0.0f, 7.0f);
+    m_chargeBarBg.setPosition(chargePosition);
+    m_chargeBarFill.setPosition(chargePosition);
+    setBarFill(m_chargeBarFill, FUEL_BAR_SIZE, m_shotCharge);
+    m_chargeBarFill.setFillColor(m_shotCharge >= 1.0f ? sf::Color(255, 220, 60) : sf::Color(80, 200, 255));
 }
 
 // Усі звуки танка одним списком, щоб керувати ними разом
 std::vector<sf::Sound*> Tank::getSounds() {
     return { &m_engineSound, &m_shootSound, &m_laserChargeSound, &m_turnOnSound, &m_turnOffSound,
-        &m_flameStartSound, &m_flameLoopSound, &m_flameStopSound, &m_sparkySound };
+        &m_flameStartSound, &m_flameLoopSound, &m_flameStopSound, &m_sparkySound, &m_shotChargeSound };
 }
 
 void Tank::stopSounds() {
@@ -1063,6 +1323,12 @@ void Tank::draw(sf::RenderWindow& window) const {
     for (const auto& bullet : m_bullets) {
         bullet.draw(window);
     }
+    for (std::size_t i = 1; i < m_bullets.size(); ++i) {
+        int pairId = m_bullets[i].getPairId();
+        if (m_version == TESLA && pairId != 0 && pairId == m_bullets[i - 1].getPairId()) {
+            drawArc(window, m_bullets[i - 1].getPosition(), m_bullets[i].getPosition());
+        }
+    }
 
     if (isDead()) {
         // Спочатку згорілий корпус, потім вогонь і дим над ним
@@ -1087,16 +1353,58 @@ void Tank::draw(sf::RenderWindow& window) const {
             window.draw(m_fuelBarBg);
             window.draw(m_fuelBarFill);
         }
-        else if (m_heat > 0.0f) {
-            // З'являється після пострілу і зникає, коли дуло охололо
+        else if (usesReload() || m_heat > 0.0f) {
+            // Перезарядку видно завжди, а перегрів - лише доки дуло не охололо
             window.draw(m_heatBarBg);
             window.draw(m_heatBarFill);
+        }
+
+        if (m_empTimer > 0.0f) {
+            for (const auto& arc : m_empArcs) {
+                drawArc(window, getPosition() + arc.start, getPosition() + arc.end);
+            }
+        }
+
+        if (m_isHoldingShot) {
+            window.draw(m_chargeBarBg);
+            window.draw(m_chargeBarFill);
         }
     }
 
     window.draw(m_nitroBarBg);
     window.draw(m_nitroBarFill);
     drawSparks(window);
+}
+
+// Ламана лінія між кулями. Злами залежать від місця, тому блискавка тремтить, поки летить,
+// і завмирає на паузі
+void Tank::drawArc(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end) const {
+    sf::Vector2f line = end - start;
+    if (line.length() < 1.0f) return;
+    sf::Vector2f side = line.perpendicular().normalized();
+
+    int count = std::max(static_cast<int>(line.length() / 8.0f), 2);
+    sf::Vector2f previous = start;
+    for (int i = 1; i <= count; ++i) {
+        float part = static_cast<float>(i) / static_cast<float>(count);
+        sf::Vector2f point = start + line * part;
+        if (i < count) {
+            // Кінці лишаються на кулях, решта точок відхиляється вбік
+            point += side * (7.0f * std::sin(static_cast<float>(i) * 2.3f + (start.x + start.y) * 0.7f));
+        }
+
+        // Широке світіння, а поверх нього тонка біла серцевина
+        sf::Vector2f segment = point - previous;
+        for (float width : { 6.0f, 2.0f }) {
+            sf::RectangleShape shape({ segment.length() + 1.0f, width });
+            shape.setOrigin({ 0.0f, width / 2.0f });
+            shape.setPosition(previous);
+            shape.setRotation(segment.angle());
+            shape.setFillColor(width > 3.0f ? sf::Color(60, 150, 255, 120) : sf::Color(225, 245, 255));
+            window.draw(shape);
+        }
+        previous = point;
+    }
 }
 
 void Tank::drawLaserSight(sf::RenderWindow& window) const {

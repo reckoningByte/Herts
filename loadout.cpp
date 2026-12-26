@@ -24,8 +24,18 @@ std::string getWeaponName(WeaponType type) {
 }
 
 const std::vector<std::string>& getWeaponVersions(WeaponType type) {
+    static const std::vector<std::string> classic = { "Standard", "Burst", "Auto" };
+    static const std::vector<std::string> doubleBarrel = {
+        "Standard", "Charge Shot", "EMP"
+        // , "Tesla"        // відкладена. Щоб повернути, досить прибрати // на початку цього рядка
+    };
     static const std::vector<std::string> flamethrower = { "Standard", "Red Hot", "Afterburn" };
     static const std::vector<std::string> others = { "Standard" };      // нові версії ще попереду
 
-    return type == WeaponType::FLAMETHROWER ? flamethrower : others;
+    switch (type) {
+    case WeaponType::CLASSIC: return classic;
+    case WeaponType::DOUBLE: return doubleBarrel;
+    case WeaponType::FLAMETHROWER: return flamethrower;
+    default: return others;
+    }
 }

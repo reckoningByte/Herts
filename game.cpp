@@ -433,6 +433,9 @@ void Game::updateBattle() {
     }
     m_player2.update(input2, m_map.obstacles, m_field, m_player1);
 
+    // Спершу блискавки: якщо пара влучила, її кулі вже не ранять окремо
+    handleArcHits(m_player1, m_player2);
+    handleArcHits(m_player2, m_player1);
     handleBulletHits(m_player1, m_player2);
     handleBulletHits(m_player2, m_player1);
 }
@@ -515,6 +518,37 @@ void Game::updateNextButton() {
     }
 }
 
+// Йдемо від кулі до кулі маленькими кроками: чи є на цьому відрізку танк
+void Game::handleArcHits(Tank& shooter, Tank& target) {
+    if (target.isDead()) return;
+
+    // Трохи більший за танк прямокутник, бо кулі мають свій розмір
+    sf::FloatRect bounds = target.getBounds();
+    const sf::Vector2f margin(6.0f, 6.0f);
+    bounds.position -= margin;
+    bounds.size += margin * 2.0f;
+
+    for (auto [first, second] : shooter.getArcs()) {
+        sf::Vector2f start = first->getPosition();
+        sf::Vector2f line = second->getPosition() - start;
+        int count = static_cast<int>(line.length() / 4.0f) + 1;
+
+        for (int i = 0; i <= count; ++i) {
+            sf::Vector2f point = start + line * (static_cast<float>(i) / static_cast<float>(count));
+            if (!bounds.contains(point)) continue;
+
+            // Після перемоги блискавки, що ще летять, уже не ранять
+            if (m_winner == 0) {
+                target.takeDamage(shooter.getDamage() * 2.0f);
+            }
+            shooter.createSparks(point, sf::Color(130, 210, 255), 24);
+            first->destroy();
+            second->destroy();
+            break;
+        }
+    }
+}
+
 void Game::handleBulletHits(Tank& shooter, Tank& target) {
     for (auto& bullet : shooter.getBullets()) {
         if (!bullet.isAlive() || target.isDead()) continue;
@@ -522,7 +556,8 @@ void Game::handleBulletHits(Tank& shooter, Tank& target) {
         if (bullet.getBounds().findIntersection(target.getBounds())) {
             // Після перемоги кулі, що ще летять, уже не ранять
             if (m_winner == 0) {
-                target.takeDamage(shooter.getDamage());
+                target.takeDamage(bullet.getDamage());
+                if (shooter.usesEmp()) target.hitByEmp(bullet.getPairId());
             }
             shooter.createSparks(bullet.getPosition(), sf::Color(255, 50, 50), 12);
             bullet.destroy();

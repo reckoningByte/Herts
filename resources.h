@@ -47,6 +47,7 @@ public:
     sf::SoundBuffer engine;
     sf::SoundBuffer shoot;
     sf::SoundBuffer doubleShoot;
+    sf::SoundBuffer shotCharge;         // натяг у Charge Shot
     sf::SoundBuffer laser;
     sf::SoundBuffer laserCharge;
     sf::SoundBuffer laserOn;

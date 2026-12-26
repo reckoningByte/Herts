@@ -55,6 +55,7 @@ Resources::Resources() {
     loadSound(engine, "engine.wav");
     loadSound(shoot, "shoot.wav");
     loadSound(doubleShoot, "sparky.wav");
+    loadSound(shotCharge, "shot_charge.wav");
     loadSound(laser, "laser.wav");
     loadSound(laserCharge, "laser_charge.wav");
     loadSound(laserOn, "turnon.wav");

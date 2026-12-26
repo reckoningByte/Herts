@@ -15,6 +15,13 @@ enum class WeaponType {
 
 // Версії дула. Нульова - стартова, решта сильніші за неї, але рівні між собою
 inline constexpr std::size_t STANDARD = 0;
+// Просте дуло:
+inline constexpr std::size_t BURST = 1;            // три кулі одна за одною
+inline constexpr std::size_t AUTO = 2;             // автомат: стріляє, поки тримаєш кнопку
+// Подвійне дуло:
+inline constexpr std::size_t CHARGE_SHOT = 1;      // що довше тримаєш кнопку, то швидші кулі
+inline constexpr std::size_t EMP = 2;              // влучили обидві кулі - ворог без нітро і повільний
+inline constexpr std::size_t TESLA = 3;            // між кулями тягнеться блискавка. Поки вимкнена в loadout.cpp
 // Вогнемет:
 inline constexpr std::size_t RED_HOT = 1;          // дуло довго лишається розжареним
 inline constexpr std::size_t AFTERBURN = 2;        // ворог ще кілька секунд горить сам
