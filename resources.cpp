@@ -46,9 +46,13 @@ Resources::Resources() {
     loadTexture(bossPlate, "map_boss.png");
     loadTexture(lock, "map_lock.png");
     loadTexture(glow, "map_glow.png");
+    loadTexture(coin, "coin.png");
+    loadTexture(chestBody, "chest_body.png");
+    loadTexture(chestLid, "chest_lid.png");
 
     // Картинки мапи малюються зменшеними й повернутими, згладжування прибирає сходинки
-    for (sf::Texture* texture : { &linkFront, &linkSide, &gear, &levelPlate, &bossPlate, &lock, &glow }) {
+    for (sf::Texture* texture : { &linkFront, &linkSide, &gear, &levelPlate, &bossPlate, &lock, &glow,
+        &coin, &chestBody, &chestLid }) {
         texture->setSmooth(true);
     }
 
@@ -65,6 +69,7 @@ Resources::Resources() {
     loadSound(flameStop, "flamethrower_stop.wav");
     loadSound(roundEnd, "round_end.wav");
     loadSound(matchWin, "match_win.wav");
+    loadSound(chestOpen, "chest_open.wav");
 }
 
 void Resources::addSkin(sf::Color color, const std::string& turboPath, const std::string& mediumPath, const std::string& heavyPath) {

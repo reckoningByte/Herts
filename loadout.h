@@ -64,4 +64,7 @@ std::string getWeaponName(WeaponType type);
 // Назви всіх версій дула по порядку. Скільки назв, стільки й версій
 const std::vector<std::string>& getWeaponVersions(WeaponType type);
 
+// Опис для картки, кожен елемент - окремий рядок
+std::vector<std::string> getWeaponDescription(WeaponType type, std::size_t version);
+
 #endif // LOADOUT_H

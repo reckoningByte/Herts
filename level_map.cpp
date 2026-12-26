@@ -1,7 +1,7 @@
 #include "level_map.h"
 #include "config.h"
-#include "progress.h"
 #include "steel.h"
+#include "tank_picture.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -9,8 +9,8 @@
 #include <string>
 
 namespace {
-    const float LEVEL_RADIUS = 36.0f;
-    const float BOSS_RADIUS = 54.0f;
+    const float LEVEL_RADIUS = 42.0f;
+    const float BOSS_RADIUS = 64.0f;
 
     const float SHAKE_TIME = 0.4f;          // скільки трясеться замок після кліку, у секундах
     const float UNLOCK_TIME = 1.3f;         // скільки триває падіння замка
@@ -27,22 +27,17 @@ namespace {
         return 0.5f + 0.5f * std::sin(time * speed);
     }
 
-    sf::Color withAlpha(sf::Color color, float alpha) {
-        color.a = static_cast<std::uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
-        return color;
-    }
-
     float randomFloat(float low, float high) {
         return low + (high - low) * static_cast<float>(std::rand() % 1000) / 999.0f;
     }
 }
 
-LevelMap::LevelMap(const Resources& resources)
+LevelMap::LevelMap(const Resources& resources, const Progress& progress)
     : m_resources(resources),
+    m_progress(progress),
     m_title(createText(resources.font, "STEEL YARD", 28, { 0.0f, 0.0f }, sf::Color(225, 230, 235))),
     m_backButton(createCenteredButton(resources.font, "BACK", 16, { 100.0f, 34.0f }, { 0.0f, 0.0f }, 2.0f)),
-    m_panel(resources, "YOUR TANK", sf::Color(255, 150, 50)),
-    m_completed(std::min(loadProgress(), getLevels().size())),
+    m_shownCoins(progress.getCoins()),
     m_shakes(getLevels().size(), 0.0f)
 {
     m_title.setStyle(sf::Text::Bold);
@@ -57,19 +52,19 @@ void LevelMap::setField(const sf::FloatRect& field) {
     m_backButton.setCenter(field.position + sf::Vector2f(80.0f, 40.0f));
     m_title.setPosition(field.position + sf::Vector2f(150.0f, 22.0f));
 
-    // Панель висить на ланцюгах, тому лишаємо над нею місце
-    m_panelPosition = { right - LoadoutPanel::WIDTH - 24.0f, field.position.y + 80.0f };
-    m_panel.setPosition(m_panelPosition);
+    float bottom = field.position.y + field.size.y;
+    const sf::Vector2f garageSize(180.0f, 78.0f);
+    m_garageButton = { { right - garageSize.x - 20.0f, bottom - garageSize.y - 18.0f }, garageSize };
 }
 
 float LevelMap::levelRadius(std::size_t index) const {
     return getLevels()[index].isBoss ? BOSS_RADIUS : LEVEL_RADIUS;
 }
 
-// Переводить частки (0..1) у координати вільного місця ліворуч від панелі
+// Переводить частки (0..1) у координати на полі. Рівні займають усю його ширину
 sf::Vector2f LevelMap::levelCenter(std::size_t index) const {
-    sf::Vector2f start = m_field.position + sf::Vector2f(64.0f, 135.0f);
-    sf::Vector2f end(m_panelPosition.x - 78.0f, m_field.position.y + m_field.size.y - 150.0f);
+    sf::Vector2f start = m_field.position + sf::Vector2f(78.0f, 135.0f);
+    sf::Vector2f end = m_field.position + m_field.size - sf::Vector2f(104.0f, 160.0f);
     return start + (end - start).componentWiseMul(getLevels()[index].place);
 }
 
@@ -80,9 +75,7 @@ std::optional<std::size_t> LevelMap::levelAt(sf::Vector2f point) const {
     return std::nullopt;                // тут немає рівня
 }
 
-std::optional<std::size_t> LevelMap::handleClick(sf::Vector2f mousePos, Loadout& loadout) {
-    m_panel.handleClick(mousePos, loadout);
-
+std::optional<std::size_t> LevelMap::handleClick(sf::Vector2f mousePos) {
     auto index = levelAt(mousePos);
     if (index && isLocked(*index)) {
         m_shakes[*index] = SHAKE_TIME;
@@ -91,11 +84,7 @@ std::optional<std::size_t> LevelMap::handleClick(sf::Vector2f mousePos, Loadout&
     return index;
 }
 
-void LevelMap::completeLevel(std::size_t index) {
-    if (index != m_completed) return;   // цей рівень уже проходили раніше
-
-    m_completed++;
-    saveProgress(m_completed);
+void LevelMap::playUnlock() {
     m_unlockTime = UNLOCK_TIME;
 }
 
@@ -114,10 +103,15 @@ void LevelMap::update() {
 
         // Мить, коли замок зривається
         float breakTime = UNLOCK_TIME - UNLOCK_SHAKE;
-        if (before > breakTime && m_unlockTime <= breakTime && m_completed < getLevels().size()) {
-            addEmbers(levelCenter(m_completed), 40);
+        if (before > breakTime && m_unlockTime <= breakTime && completed() < getLevels().size()) {
+            addEmbers(levelCenter(completed()), 40);
         }
     }
+
+    // Монети добігають до справжнього числа: спершу швидко, потім по одній
+    int missing = m_progress.getCoins() - m_shownCoins;
+    if (missing > 0) m_shownCoins += std::max(missing / 15, 1);
+    if (missing < 0) m_shownCoins = m_progress.getCoins();
 
     updateEmbers();
 }
@@ -125,7 +119,7 @@ void LevelMap::update() {
 void LevelMap::updateEmbers() {
     // Час від часу згори сиплються іскри, ніби там щось зварюють
     if (std::rand() % 100 == 0) {
-        float x = randomFloat(m_field.position.x + 40.0f, m_panelPosition.x - 20.0f);
+        float x = randomFloat(m_field.position.x + 40.0f, m_field.position.x + m_field.size.x - 40.0f);
         addEmbers({ x, m_field.position.y + 4.0f }, 14);
     }
 
@@ -159,32 +153,24 @@ void LevelMap::draw(sf::RenderWindow& window, sf::Vector2f mousePos, const Loado
         drawLevel(window, i, hovered == i);
     }
 
-    // Унизу опис рівня під мишею, а якщо миша деінде - наступного рівня
-    drawInfo(window, hovered.value_or(std::min(m_completed, getLevels().size() - 1)));
-
-    // Панель вибору танка на двох ланцюгах
-    float top = m_field.position.y - 10.0f;
-    for (float x : { 40.0f, LoadoutPanel::WIDTH - 40.0f }) {
-        sf::Vector2f hook = m_panelPosition + sf::Vector2f(x, 0.0f);
-        drawChain(window, m_resources, { hook.x, top }, hook, 0.0f, STEEL);
+    for (std::size_t i = 0; i < getLevels().size(); ++i) {
+        drawBadge(window, i);
     }
-    m_panel.draw(window, loadout);
+
+    // Унизу опис рівня під мишею, а якщо миша деінде - наступного рівня
+    drawInfo(window, hovered.value_or(std::min(completed(), getLevels().size() - 1)));
+
+    drawGarageButton(window, mousePos, loadout);
+
+    // Поки монети додаються, монета світиться
+    float right = m_field.position.x + m_field.size.x;
+    drawCoinPlate(window, m_resources, { right - 90.0f, m_field.position.y + 40.0f }, m_shownCoins,
+        m_shownCoins != m_progress.getCoins());
 
     drawEmbers(window);
     window.draw(m_title);
     m_backButton.updateHover(mousePos, sf::Color(70, 74, 80), sf::Color(110, 115, 122));
     m_backButton.draw(window);
-}
-
-// Світіння. BlendAdd додає колір до того, що вже намальовано, тому воно схоже на світло
-void LevelMap::drawGlow(sf::RenderWindow& window, sf::Vector2f center, float radius, sf::Color color) const {
-    sf::Sprite sprite(m_resources.glow);
-    sf::Vector2f size(m_resources.glow.getSize());
-    sprite.setOrigin(size / 2.0f);
-    sprite.setPosition(center);
-    sprite.setScale(sf::Vector2f(1.0f, 1.0f) * (radius * 2.0f / size.x));
-    sprite.setColor(color);
-    window.draw(sprite, sf::BlendAdd);
 }
 
 void LevelMap::drawBackground(sf::RenderWindow& window) const {
@@ -203,15 +189,14 @@ void LevelMap::drawBackground(sf::RenderWindow& window) const {
 
     drawSprite(window, m_resources.gear, { left + 60.0f, bottom - 20.0f }, 0.8f, shade, sf::degrees(angle));
     drawSprite(window, m_resources.gear, { left + 272.0f, bottom + 12.0f }, 0.8f, shade, sf::degrees(-angle + halfTooth));
-    drawSprite(window, m_resources.gear, { m_panelPosition.x + 130.0f, bottom - 30.0f }, 1.0f, shade, sf::degrees(angle * 0.7f));
+    drawSprite(window, m_resources.gear, { left + m_field.size.x - 70.0f, bottom - 60.0f }, 1.0f, shade, sf::degrees(angle * 0.7f));
 
     // Обірвані ланцюги зі стелі, що трохи гойдаються
-    const float hooks[] = { 0.67f, 0.74f, 0.93f };
+    const float hooks[] = { 0.42f, 0.49f, 0.76f };
     const float lengths[] = { 70.0f, 40.0f, 95.0f };
     for (int i = 0; i < 3; ++i) {
-        float width = m_panelPosition.x - left;
         float swing = std::sin(m_time * 1.1f + static_cast<float>(i) * 1.7f) * 0.08f * lengths[i];
-        sf::Vector2f hook(left + width * hooks[i], m_field.position.y - 6.0f);
+        sf::Vector2f hook(left + m_field.size.x * hooks[i], m_field.position.y - 6.0f);
         drawChain(window, m_resources, hook, hook + sf::Vector2f(swing, lengths[i]), 0.0f, DARK_STEEL);
     }
 }
@@ -231,7 +216,7 @@ void LevelMap::drawPath(sf::RenderWindow& window, std::size_t index) const {
         float part = std::fmod(m_time * 0.35f + static_cast<float>(i) * 0.5f, 1.0f);
         sf::Vector2f point = start + (end - start) * part;
         point.y += sag * 4.0f * part * (1.0f - part);
-        drawGlow(window, point, 22.0f, withAlpha(HOT, 0.9f));
+        drawGlow(window, m_resources, point, 22.0f, withAlpha(HOT, 0.9f));
     }
 }
 
@@ -240,17 +225,17 @@ void LevelMap::drawLevel(sf::RenderWindow& window, std::size_t index, bool isHov
     sf::Vector2f center = levelCenter(index);
     float radius = levelRadius(index);
     bool locked = isLocked(index);
-    bool isNext = index == m_completed;
+    bool isNext = index == completed();
 
     if (isHovered && !locked) radius *= 1.08f;
 
     // Світіння під жетоном: наступний рівень пульсує, бос загрозливо червоний
     if (isNext) {
         float strength = 0.55f + 0.45f * pulse(m_time, 3.5f);
-        drawGlow(window, center, radius * 2.3f, withAlpha(level.isBoss ? DANGER : HOT, strength));
+        drawGlow(window, m_resources, center, radius * 2.3f, withAlpha(level.isBoss ? DANGER : HOT, strength));
     }
     else if (level.isBoss) {
-        drawGlow(window, center, radius * 1.9f, withAlpha(DANGER, 0.25f + 0.2f * pulse(m_time, 2.0f)));
+        drawGlow(window, m_resources, center, radius * 1.9f, withAlpha(DANGER, 0.25f + 0.2f * pulse(m_time, 2.0f)));
     }
 
     const sf::Texture& texture = level.isBoss ? m_resources.bossPlate : m_resources.levelPlate;
@@ -261,12 +246,12 @@ void LevelMap::drawLevel(sf::RenderWindow& window, std::size_t index, bool isHov
         // Очі маски то розгоряються, то пригасають
         for (float side : { -1.0f, 1.0f }) {
             sf::Vector2f eye = center + sf::Vector2f(side * 20.0f, 1.0f) * scale;
-            drawGlow(window, eye, radius * 0.32f, withAlpha(DANGER, 0.3f + 0.7f * pulse(m_time, 2.0f)));
+            drawGlow(window, m_resources, eye, radius * 0.32f, withAlpha(DANGER, 0.3f + 0.7f * pulse(m_time, 2.0f)));
         }
     }
     else if (!locked) {
         sf::Color color = isNext ? sf::Color(255, 190, 110) : DONE;
-        drawGlow(window, center, radius * 0.8f, withAlpha(isNext ? HOT : DONE, 0.35f));
+        drawGlow(window, m_resources, center, radius * 0.8f, withAlpha(isNext ? HOT : DONE, 0.35f));
 
         sf::Text number = createText(m_resources.font, std::to_string(index + 1), 30, center, color);
         number.setStyle(sf::Text::Bold);
@@ -290,7 +275,7 @@ void LevelMap::drawLock(sf::RenderWindow& window, std::size_t index) const {
         rotation = sf::degrees(14.0f * std::sin(m_shakes[index] * 45.0f));
     }
 
-    if (index == m_completed) {
+    if (index == completed()) {
         float passed = UNLOCK_TIME - m_unlockTime;
         if (passed < UNLOCK_SHAKE) {
             rotation = sf::degrees(10.0f * std::sin(passed * 60.0f));
@@ -307,12 +292,64 @@ void LevelMap::drawLock(sf::RenderWindow& window, std::size_t index) const {
     drawSprite(window, m_resources.lock, position, 0.48f, color, rotation);
 }
 
-// Сталева табличка внизу: номер, назва карти й суперник
+// Кнопка до гаража. На ній намальовано танк, з яким гравець піде в бій
+void LevelMap::drawGarageButton(sf::RenderWindow& window, sf::Vector2f mousePos, const Loadout& loadout) const {
+    bool isHovered = isGarageClicked(mousePos);
+    sf::Vector2f center = m_garageButton.getCenter();
+    if (isHovered) {
+        drawGlow(window, m_resources, center, 150.0f, withAlpha(HOT, 0.6f));
+    }
+
+    sf::RectangleShape plate(m_garageButton.size);
+    plate.setPosition(m_garageButton.position);
+    plate.setFillColor(isHovered ? sf::Color(62, 64, 70) : sf::Color(42, 44, 49));
+    plate.setOutlineThickness(3.0f);
+    plate.setOutlineColor(isHovered ? HOT : sf::Color(125, 130, 138));
+    window.draw(plate);
+
+    drawTankPicture(window, m_resources, loadout, center - sf::Vector2f(52.0f, 0.0f), 0.85f);
+
+    sf::Text label = createText(m_resources.font, "GARAGE", 19, center + sf::Vector2f(28.0f, 0.0f));
+    label.setStyle(sf::Text::Bold);
+    centerOrigin(label);
+    window.draw(label);
+}
+
+// Позначка під пройденим рівнем: ще можна заробити за гру без поразок чи вже все зібрано.
+// У боса її немає: за нього дають скриню
+void LevelMap::drawBadge(sf::RenderWindow& window, std::size_t index) const {
+    if (index >= completed() || getLevels()[index].isBoss) return;
+
+    sf::Vector2f center = levelCenter(index) + sf::Vector2f(0.0f, LEVEL_RADIUS + 14.0f);
+    int bonus = m_progress.getReward(index, true);
+    bool isPerfect = m_progress.isPerfect(index);
+
+    sf::Vector2f size(isPerfect ? 66.0f : 58.0f, 20.0f);
+    sf::RectangleShape plate(size);
+    plate.setOrigin(size / 2.0f);
+    plate.setPosition(center);
+    plate.setFillColor(sf::Color(30, 32, 36, 235));
+    plate.setOutlineThickness(1.5f);
+    plate.setOutlineColor(isPerfect ? sf::Color(70, 200, 110) : sf::Color(200, 150, 60));
+    window.draw(plate);
+
+    sf::Text text = createText(m_resources.font, isPerfect ? "PERFECT" : "+" + std::to_string(bonus), 12, center,
+        isPerfect ? DONE : sf::Color(255, 215, 110));
+    text.setStyle(sf::Text::Bold);
+    centerOrigin(text);
+    if (!isPerfect) {
+        text.move({ 9.0f, 0.0f });
+        drawSprite(window, m_resources.coin, center - sf::Vector2f(16.0f, 0.0f), 0.25f);
+    }
+    window.draw(text);
+}
+
+// Сталева табличка внизу: номер, назва карти, суперник і нагорода
 void LevelMap::drawInfo(sf::RenderWindow& window, std::size_t index) const {
     const Level& level = getLevels()[index];
-    const sf::Vector2f size(330.0f, 58.0f);
+    const sf::Vector2f size(330.0f, 78.0f);
 
-    float centerX = (m_field.position.x + m_panelPosition.x) / 2.0f;
+    float centerX = m_field.getCenter().x;
     sf::Vector2f position(centerX - size.x / 2.0f, m_field.position.y + m_field.size.y - size.y - 18.0f);
 
     sf::RectangleShape plate(size);
@@ -329,7 +366,22 @@ void LevelMap::drawInfo(sf::RenderWindow& window, std::size_t index) const {
     }
     else {
         details = "Enemy: " + getWeaponName(level.botLoadout.weapon) + ", " + getHullStats(level.botLoadout.hull).name + " hull";
-        if (index < m_completed) details += "  (done)";
+    }
+
+    int reward = m_progress.getReward(index, false);
+    int perfectReward = m_progress.getReward(index, true);
+    std::string rewardLabel;
+    if (level.isBoss) {
+        rewardLabel = index < completed() ? "Done" : "Reward: a chest with a weapon";
+    }
+    else if (index >= completed()) {
+        rewardLabel = "Win: " + std::to_string(reward) + " coins, without a lost round: " + std::to_string(perfectReward);
+    }
+    else if (perfectReward > 0) {
+        rewardLabel = "Win again without a lost round: +" + std::to_string(perfectReward) + " coins";
+    }
+    else {
+        rewardLabel = "Perfect! All coins collected";
     }
 
     sf::Text titleText = createText(m_resources.font, title, 19, { centerX, position.y + 8.0f });
@@ -340,6 +392,10 @@ void LevelMap::drawInfo(sf::RenderWindow& window, std::size_t index) const {
     sf::Text detailsText = createText(m_resources.font, details, 14, { centerX, position.y + 34.0f }, sf::Color(185, 190, 198));
     centerOriginX(detailsText);
     window.draw(detailsText);
+
+    sf::Text rewardText = createText(m_resources.font, rewardLabel, 13, { centerX, position.y + 54.0f }, sf::Color(255, 215, 110));
+    centerOriginX(rewardText);
+    window.draw(rewardText);
 }
 
 void LevelMap::drawEmbers(sf::RenderWindow& window) const {

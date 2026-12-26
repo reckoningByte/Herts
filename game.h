@@ -6,11 +6,14 @@
 #include <cstddef>
 #include <string>
 #include "bot.h"
+#include "chest_screen.h"
+#include "garage_screen.h"
 #include "level_map.h"
 #include "loadout.h"
 #include "map.h"
 #include "mouse_control.h"
 #include "pause_menu.h"
+#include "progress.h"
 #include "resources.h"
 #include "round_intro.h"
 #include "setup_menu.h"
@@ -21,6 +24,8 @@
 enum class GameState {
     MENU,           // вибір режиму
     LEVEL_MAP,      // мапа рівнів
+    CHEST,          // скриня після боса
+    GARAGE,         // вибір дула, корпусу й кольору
     SETUP,          // налаштування гри з другом
     PLAYING
 };
@@ -53,7 +58,10 @@ private:
     sf::Text m_title;
     Button m_campaignButton;
     Button m_friendButton;
+    Progress m_progress;                // рівні, монети і зброя, збережені у файлі
     LevelMap m_levelMap;
+    ChestScreen m_chestScreen;
+    GarageScreen m_garageScreen;
     SetupMenu m_setupMenu;
 
     // Що вибрали гравці
@@ -67,6 +75,7 @@ private:
     Button m_nextButton;                // наступний раунд, новий матч або назад на мапу
     sf::Text m_scoreText;
     sf::Text m_winText;
+    sf::Text m_rewardText;              // скільки монет дала перемога
     sf::Sound m_roundEndSound;
     sf::Sound m_matchWinSound;
 
@@ -97,7 +106,9 @@ private:
     void setPaused(bool isPaused);
     bool isMatchOver() const;
     void updateScoreText();
+    void openMap();
     void exitBattle();
+    void giveReward();
     bool isLevelWon() const;
     void updateBattle();
     void checkWinner();

@@ -4,7 +4,7 @@
 #include <SFML/Graphics.hpp>
 #include "resources.h"
 
-// Спільні для кількох екранів сталеві деталі: ланцюги й таблички.
+// Спільні для кількох екранів деталі: ланцюги, таблички, світіння, монети.
 // Це звичайні функції, а не клас: вони нічого не пам'ятають, лише малюють
 
 // Картинка, прив'язана до свого центру
@@ -18,5 +18,15 @@ void drawChain(sf::RenderWindow& window, const Resources& resources, sf::Vector2
 // Табличка із заклепками, що висить на двох ланцюгах. ceilingY - звідки звисають ланцюги
 void drawHangingPlate(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center,
     sf::Vector2f size, float ceilingY, sf::Color borderColor);
+
+// Світіння. BlendAdd додає колір до того, що вже намальовано, тому воно схоже на світло
+void drawGlow(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center, float radius, sf::Color color);
+
+// Той самий колір з іншою прозорістю: 0 - невидимий, 1 - суцільний
+sf::Color withAlpha(sf::Color color, float alpha);
+
+// Табличка з монетою і їх кількістю
+void drawCoinPlate(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center, int coins,
+    bool isGlowing = false);
 
 #endif // STEEL_H

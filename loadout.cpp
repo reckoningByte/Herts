@@ -39,3 +39,23 @@ const std::vector<std::string>& getWeaponVersions(WeaponType type) {
     default: return others;
     }
 }
+
+std::vector<std::string> getWeaponDescription(WeaponType type, std::size_t version) {
+    switch (type) {
+    case WeaponType::CLASSIC:
+        if (version == BURST) return { "Three quick bullets", "with one press" };
+        if (version == AUTO) return { "Hold to fire non-stop.", "Best at close range" };
+        return { "One accurate bullet" };
+    case WeaponType::DOUBLE:
+        if (version == CHARGE_SHOT) return { "Hold longer to shoot", "faster and harder" };
+        if (version == EMP) return { "Hit with both bullets:", "enemy is slow, no nitro" };
+        return { "Two bullets at once" };
+    case WeaponType::FLAMETHROWER:
+        if (version == RED_HOT) return { "Long flame. Keeps its", "heat between attacks" };
+        if (version == AFTERBURN) return { "Long flame. The enemy", "keeps burning after it" };
+        return { "Burns at close range" };
+    case WeaponType::LASER:
+        return { "Charge it up, then hit", "for 100 damage" };
+    }
+    return {};
+}

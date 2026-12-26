@@ -52,7 +52,9 @@ Game::Game()
     m_title(createText(m_resources.font, "HERTS", 72, { 400.0f, 150.0f }, sf::Color::Yellow)),
     m_campaignButton(createCenteredButton(m_resources.font, "PLAY", 30, { 260.0f, 70.0f }, { 400.0f, 300.0f }, 3.0f)),
     m_friendButton(createCenteredButton(m_resources.font, "WITH A FRIEND", 18, { 200.0f, 44.0f }, { 400.0f, 395.0f }, 2.0f)),
-    m_levelMap(m_resources),
+    m_levelMap(m_resources, m_progress),
+    m_chestScreen(m_resources),
+    m_garageScreen(m_resources),
     m_setupMenu(m_resources),
     m_intro(m_resources),
     m_pauseMenu(m_resources),
@@ -60,6 +62,7 @@ Game::Game()
     m_nextButton(createCenteredButton(m_resources.font, "NEXT ROUND", 18, { 210.0f, 40.0f }, { 0.0f, 0.0f }, 2.0f)),
     m_scoreText(createText(m_resources.font, "", 20, { 0.0f, 0.0f })),
     m_winText(createText(m_resources.font, "", 36, { 0.0f, 0.0f }, sf::Color::Yellow)),
+    m_rewardText(createText(m_resources.font, "", 20, { 0.0f, 0.0f }, sf::Color(255, 215, 110))),
     m_roundEndSound(m_resources.roundEnd),
     m_matchWinSound(m_resources.matchWin),
     m_controls1(createControls1()),
@@ -74,6 +77,8 @@ Game::Game()
     m_winText.setStyle(sf::Text::Bold);
     m_winText.setOutlineThickness(2.0f);        // обводка, щоб напис було видно на тлі стін
     m_winText.setOutlineColor(sf::Color::Black);
+    m_rewardText.setOutlineThickness(2.0f);
+    m_rewardText.setOutlineColor(sf::Color::Black);
     handleResize(m_window.getSize());   // задає поле, камеру і місця елементів бою
 }
 
@@ -88,6 +93,12 @@ void Game::run() {
         }
         else if (m_state == GameState::LEVEL_MAP) {
             m_levelMap.update();
+        }
+        else if (m_state == GameState::CHEST) {
+            m_chestScreen.update();
+        }
+        else if (m_state == GameState::GARAGE) {
+            m_garageScreen.update();
         }
         draw();
     }
@@ -148,6 +159,8 @@ void Game::handleResize(sf::Vector2u windowSize) {
     m_view = sf::View(m_field);
 
     m_levelMap.setField(m_field);
+    m_chestScreen.setField(m_field);
+    m_garageScreen.setField(m_field);
     m_setupMenu.setField(m_field);
     m_intro.setField(m_field);
     m_pauseMenu.setField(m_field);
@@ -166,6 +179,7 @@ void Game::placeBattleUi() {
     m_menuButton.setCenter({ centerX, top + 30.0f });
     m_scoreText.setPosition({ centerX, top + 66.0f });
     m_winText.setPosition({ centerX, top + 110.0f });
+    m_rewardText.setPosition({ centerX, top + 146.0f });
     m_nextButton.setCenter({ centerX, bottom - 60.0f });
 
     m_player1.setNitroBarPosition({ left + 50.0f, bottom - 40.0f });
@@ -176,7 +190,7 @@ void Game::handleClick() {
     switch (m_state) {
     case GameState::MENU:
         if (m_campaignButton.contains(m_mousePos)) {
-            m_state = GameState::LEVEL_MAP;
+            openMap();
         }
         else if (m_friendButton.contains(m_mousePos)) {
             m_state = GameState::SETUP;
@@ -187,9 +201,31 @@ void Game::handleClick() {
         if (m_levelMap.isBackClicked(m_mousePos)) {
             m_state = GameState::MENU;
         }
-        else if (auto level = m_levelMap.handleClick(m_mousePos, m_loadout1)) {
+        else if (m_levelMap.isGarageClicked(m_mousePos)) {
+            m_state = GameState::GARAGE;
+        }
+        else if (auto level = m_levelMap.handleClick(m_mousePos)) {
             m_levelIndex = *level;
             startMatch(GameMode::CAMPAIGN);
+        }
+        break;
+
+    case GameState::CHEST:
+        if (auto index = m_chestScreen.handleClick(m_mousePos)) {
+            // Нове дуло одразу ставимо на танк гравця
+            WeaponCard card = m_progress.takeCard(*index);
+            m_loadout1.weapon = card.weapon;
+            m_loadout1.version = card.version;
+            m_state = GameState::LEVEL_MAP;
+        }
+        break;
+
+    case GameState::GARAGE:
+        if (m_garageScreen.isBackClicked(m_mousePos)) {
+            m_state = GameState::LEVEL_MAP;
+        }
+        else {
+            m_garageScreen.handleClick(m_mousePos, m_loadout1);
         }
         break;
 
@@ -246,6 +282,9 @@ void Game::pressNextButton() {
 }
 
 void Game::handleKey(sf::Keyboard::Key key) {
+    if (m_state == GameState::GARAGE && key == sf::Keyboard::Key::Escape) {
+        m_state = GameState::LEVEL_MAP;
+    }
     if (m_state != GameState::PLAYING) return;
 
     if (key == sf::Keyboard::Key::Escape || key == sf::Keyboard::Key::P) {
@@ -399,12 +438,28 @@ bool Game::isLevelWon() const {
     return m_mode == GameMode::CAMPAIGN && m_wins1 == WINS_NEEDED;
 }
 
+// На мапу, а якщо є невідкрита скриня, то спершу до неї
+void Game::openMap() {
+    if (m_progress.hasChest()) {
+        m_chestScreen.start(m_progress.getChestCards());
+        m_state = GameState::CHEST;
+    }
+    else {
+        m_state = GameState::LEVEL_MAP;
+    }
+}
+
 void Game::exitBattle() {
     m_player1.stopSounds();
     m_player2.stopSounds();
     m_winner = 0;
     m_isPaused = false;
-    m_state = (m_mode == GameMode::CAMPAIGN) ? GameState::LEVEL_MAP : GameState::SETUP;
+    if (m_mode == GameMode::CAMPAIGN) {
+        openMap();
+    }
+    else {
+        m_state = GameState::SETUP;
+    }
 }
 
 void Game::updateBattle() {
@@ -475,8 +530,9 @@ void Game::setWinner(int winner) {
     }
     centerOrigin(m_winText);
 
+    m_rewardText.setString("");
     if (isLevelWon()) {
-        m_levelMap.completeLevel(m_levelIndex);
+        giveReward();
     }
 
     // Звук перемоги - лише за виграний матч. Програний ботові матч звучить як звичайний раунд
@@ -489,6 +545,25 @@ void Game::setWinner(int winner) {
     }
     m_nextRoundTime = NEXT_ROUND_DELAY;
     updateNextButton();
+}
+
+// Записує пройдений рівень і готує напис про нагороду
+void Game::giveReward() {
+    bool isFirstWin = m_levelIndex == m_progress.getCompleted();
+    bool isPerfect = m_wins2 == 0;      // суперник не виграв жодного раунду
+    int coins = m_progress.finishLevel(m_levelIndex, isPerfect);
+
+    if (isFirstWin) m_levelMap.playUnlock();
+
+    if (coins > 0) {
+        std::string label = "+" + std::to_string(coins) + " COINS";
+        if (isPerfect) label += "   PERFECT!";
+        m_rewardText.setString(label);
+    }
+    else if (isBossFight() && isFirstWin) {
+        m_rewardText.setString("THE CHEST IS YOURS");
+    }
+    centerOrigin(m_rewardText);
 }
 
 // Відлік до наступного раунду. Після кінця матчу нічого не запускаємо: вирішує гравець
@@ -506,7 +581,7 @@ void Game::updateNextRound() {
 
 void Game::updateNextButton() {
     if (isLevelWon()) {
-        m_nextButton.setLabel("TO THE MAP");
+        m_nextButton.setLabel(m_progress.hasChest() ? "OPEN THE CHEST" : "TO THE MAP");
     }
     else if (isMatchOver()) {
         m_nextButton.setLabel("PLAY AGAIN");
@@ -578,6 +653,12 @@ void Game::draw() {
     case GameState::LEVEL_MAP:
         m_levelMap.draw(m_window, m_mousePos, m_loadout1);
         break;
+    case GameState::CHEST:
+        m_chestScreen.draw(m_window, m_mousePos);
+        break;
+    case GameState::GARAGE:
+        m_garageScreen.draw(m_window, m_mousePos, m_loadout1, m_progress.getCoins());
+        break;
     case GameState::SETUP:
         m_setupMenu.draw(m_window, m_mousePos, m_loadout1, m_loadout2);
         break;
@@ -621,6 +702,7 @@ void Game::drawBattle() {
 
     if (m_winner != 0) {
         m_window.draw(m_winText);
+        m_window.draw(m_rewardText);
         m_nextButton.updateHover(m_mousePos, GREEN, GREEN_HOVERED);
         m_nextButton.draw(m_window);
     }

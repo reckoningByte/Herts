@@ -1,4 +1,5 @@
 #include "loadout_panel.h"
+#include "tank_picture.h"
 #include "ui.h"
 #include <array>
 
@@ -84,11 +85,12 @@ void LoadoutPanel::draw(sf::RenderWindow& window, const Loadout& loadout) const 
 
     drawTank(window, loadout);
 
-    drawCaption(window, "Weapon: " + getWeaponName(loadout.weapon), 142.0f);
+    drawCaption(window, "Weapon: " + getWeaponName(loadout.weapon)
+        + (loadout.version == STANDARD ? "" : " " + getWeaponVersions(loadout.weapon)[loadout.version]), 142.0f);
     for (std::size_t i = 0; i < WEAPONS.size(); ++i) {
         sf::FloatRect tile = weaponTile(i);
         drawTile(window, tile, WEAPONS[i] == loadout.weapon);
-        drawTexture(window, m_resources.getTurret(WEAPONS[i]), tile.getCenter(), 0.24f);
+        drawTurretPicture(window, m_resources, WEAPONS[i], tile.getCenter(), 0.24f);
     }
 
     drawVersions(window, loadout);
@@ -98,7 +100,7 @@ void LoadoutPanel::draw(sf::RenderWindow& window, const Loadout& loadout) const 
         sf::FloatRect tile = hullTile(i);
         drawTile(window, tile, HULLS[i] == loadout.hull);
         // Масштаб у всіх однаковий, тому видно, який корпус більший
-        drawTexture(window, m_resources.getBody(HULLS[i], loadout.skin), tile.getCenter(), 0.2f);
+        drawBodyPicture(window, m_resources, HULLS[i], loadout.skin, tile.getCenter(), 0.2f);
     }
 
     for (std::size_t i = 0; i < m_resources.skins.size(); ++i) {
@@ -118,9 +120,11 @@ void LoadoutPanel::drawVersions(sf::RenderWindow& window, const Loadout& loadout
         sf::FloatRect tile = versionTile(i, names.size());
         drawTile(window, tile, i == loadout.version);
 
-        sf::Text name = createText(m_resources.font, names[i], 12, tile.getCenter());
-        centerOrigin(name);
-        window.draw(name);
+        // Те саме дуло, а праворуч зірочки: одна або дві
+        sf::Vector2f center = tile.getCenter();
+        float shift = 7.0f * static_cast<float>(i);
+        drawTurretPicture(window, m_resources, loadout.weapon, center - sf::Vector2f(shift, 0.0f), 0.15f, sf::degrees(90.0f));
+        drawStars(window, center + sf::Vector2f(24.0f, 0.0f), i, 5.0f);
     }
 }
 
@@ -129,18 +133,7 @@ void LoadoutPanel::drawTank(sf::RenderWindow& window, const Loadout& loadout) co
     sf::Vector2f center = m_position + sf::Vector2f(62.0f, 84.0f);
     const HullStats& stats = getHullStats(loadout.hull);
 
-    // У грі масштаб корпусу 0.3. Тут усе в PREVIEW_ZOOM разів більше
-    drawTexture(window, m_resources.getBody(loadout.hull, loadout.skin), center, 0.3f * PREVIEW_ZOOM);
-
-    // Вежа обертається навколо своєї осі (чверть висоти), а не навколо центру картинки
-    const sf::Texture& texture = m_resources.getTurret(loadout.weapon);
-    sf::Sprite turret(texture);
-    sf::Vector2f size(texture.getSize());
-    turret.setOrigin({ size.x / 2.0f, size.y * 0.25f });
-    turret.setScale(sf::Vector2f(1.0f, 1.0f) * stats.turretScale * PREVIEW_ZOOM);
-    turret.setRotation(sf::degrees(180.0f));
-    turret.setPosition(center);
-    window.draw(turret);
+    drawTankPicture(window, m_resources, loadout, center, PREVIEW_ZOOM);
 
     // Довжина смужки - частка від найкращого корпусу
     drawStat(window, "Speed", stats.speed / getHullStats(HullType::TURBO).speed, 44.0f);
@@ -174,14 +167,4 @@ void LoadoutPanel::drawTile(sf::RenderWindow& window, const sf::FloatRect& tile,
     shape.setOutlineThickness(isSelected ? 2.0f : 1.0f);
     shape.setOutlineColor(isSelected ? m_mainColor : sf::Color(100, 100, 105));
     window.draw(shape);
-}
-
-// Картинка по центру, розвернута вгору: у файлах танки й дула дивляться вниз
-void LoadoutPanel::drawTexture(sf::RenderWindow& window, const sf::Texture& texture, sf::Vector2f center, float scale) const {
-    sf::Sprite sprite(texture);
-    sprite.setOrigin(sf::Vector2f(texture.getSize()) / 2.0f);
-    sprite.setScale({ scale, scale });
-    sprite.setRotation(sf::degrees(180.0f));
-    sprite.setPosition(center);
-    window.draw(sprite);
 }

@@ -42,6 +42,9 @@ public:
     sf::Texture bossPlate;
     sf::Texture lock;
     sf::Texture glow;
+    sf::Texture coin;
+    sf::Texture chestBody;
+    sf::Texture chestLid;
 
     // Звуки
     sf::SoundBuffer engine;
@@ -57,6 +60,7 @@ public:
     sf::SoundBuffer flameStop;
     sf::SoundBuffer roundEnd;           // кінець раунду, хто б не переміг
     sf::SoundBuffer matchWin;           // виграно весь матч
+    sf::SoundBuffer chestOpen;
 
     Resources();
 

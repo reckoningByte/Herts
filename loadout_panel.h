@@ -22,7 +22,6 @@ private:
     sf::FloatRect skinTile(std::size_t index) const;
 
     void drawTile(sf::RenderWindow& window, const sf::FloatRect& tile, bool isSelected) const;
-    void drawTexture(sf::RenderWindow& window, const sf::Texture& texture, sf::Vector2f center, float scale) const;
     void drawTank(sf::RenderWindow& window, const Loadout& loadout) const;
     void drawVersions(sf::RenderWindow& window, const Loadout& loadout) const;
     void drawStat(sf::RenderWindow& window, const std::string& name, float part, float y) const;

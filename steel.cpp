@@ -1,5 +1,8 @@
 #include "steel.h"
+#include "ui.h"
 #include <algorithm>
+#include <cstdint>
+#include <string>
 
 namespace {
     const float LINK_STEP = 15.0f;          // відстань між ланками ланцюга
@@ -83,4 +86,41 @@ void drawHangingPlate(sf::RenderWindow& window, const Resources& resources, sf::
             window.draw(rivet);
         }
     }
+}
+
+void drawGlow(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center, float radius, sf::Color color) {
+    sf::Sprite sprite(resources.glow);
+    sf::Vector2f size(resources.glow.getSize());
+    sprite.setOrigin(size / 2.0f);
+    sprite.setPosition(center);
+    sprite.setScale(sf::Vector2f(1.0f, 1.0f) * (radius * 2.0f / size.x));
+    sprite.setColor(color);
+    window.draw(sprite, sf::BlendAdd);
+}
+
+sf::Color withAlpha(sf::Color color, float alpha) {
+    color.a = static_cast<std::uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
+    return color;
+}
+
+void drawCoinPlate(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center, int coins, bool isGlowing) {
+    sf::RectangleShape plate({ 136.0f, 40.0f });
+    plate.setOrigin({ 68.0f, 20.0f });
+    plate.setPosition(center);
+    plate.setFillColor(sf::Color(38, 40, 44));
+    plate.setOutlineThickness(3.0f);
+    plate.setOutlineColor(sf::Color(125, 130, 138));
+    window.draw(plate);
+
+    sf::Vector2f coin = center - sf::Vector2f(44.0f, 0.0f);
+    if (isGlowing) {
+        drawGlow(window, resources, coin, 40.0f, withAlpha(sf::Color(255, 130, 30), 0.9f));
+    }
+    drawSprite(window, resources.coin, coin, 0.45f);
+
+    sf::Text count = createText(resources.font, std::to_string(coins), 24, center + sf::Vector2f(18.0f, 0.0f),
+        sf::Color(255, 215, 110));
+    count.setStyle(sf::Text::Bold);
+    centerOrigin(count);
+    window.draw(count);
 }

@@ -26,6 +26,9 @@
     <ClCompile Include="steel.cpp" />
     <ClCompile Include="round_intro.cpp" />
     <ClCompile Include="pause_menu.cpp" />
+    <ClCompile Include="chest_screen.cpp" />
+    <ClCompile Include="garage_screen.cpp" />
+    <ClCompile Include="tank_picture.cpp" />
     <ClCompile Include="mouse_control.cpp" />
     <ClCompile Include="level_map.cpp" />
     <ClCompile Include="loadout.cpp" />
@@ -49,6 +52,9 @@
     <ClInclude Include="steel.h" />
     <ClInclude Include="round_intro.h" />
     <ClInclude Include="pause_menu.h" />
+    <ClInclude Include="chest_screen.h" />
+    <ClInclude Include="garage_screen.h" />
+    <ClInclude Include="tank_picture.h" />
     <ClInclude Include="mouse_control.h" />
     <ClInclude Include="level_map.h" />
     <ClInclude Include="loadout.h" />

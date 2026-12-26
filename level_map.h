@@ -7,12 +7,12 @@
 #include <vector>
 #include "levels.h"
 #include "loadout.h"
-#include "loadout_panel.h"
+#include "progress.h"
 #include "resources.h"
 #include "ui.h"
 
-// Екран з мапою рівнів: сталеві плити, ланцюги, шестерні й панель вибору танка.
-// Рівні відкриваються по черзі: пройдено m_completed перших, наступний відкритий, решта на замку
+// Екран з мапою рівнів: сталеві плити, ланцюги, шестерні, монети й кнопка до гаража.
+// Рівні відкриваються по черзі: пройдено completed() перших, наступний відкритий, решта на замку
 class LevelMap {
 private:
     // Розпечена іскра, що падає вниз
@@ -23,12 +23,12 @@ private:
     };
 
     const Resources& m_resources;
+    const Progress& m_progress;         // лише читаємо, змінює його Game
     sf::Text m_title;
     Button m_backButton;
-    LoadoutPanel m_panel;
+    sf::FloatRect m_garageButton;
     sf::FloatRect m_field;
-    sf::Vector2f m_panelPosition;
-    std::size_t m_completed;
+    int m_shownCoins;                   // число на екрані: після перемоги плавно доростає до справжнього
 
     // Анімація
     float m_time = 0.0f;                // секунди, відколи відкрито мапу
@@ -36,7 +36,8 @@ private:
     std::vector<float> m_shakes;        // скільки ще трясеться замок кожного рівня
     std::vector<Ember> m_embers;
 
-    bool isLocked(std::size_t index) const { return index > m_completed; }
+    bool isLocked(std::size_t index) const { return index > completed(); }
+    std::size_t completed() const { return m_progress.getCompleted(); }
     float levelRadius(std::size_t index) const;
     sf::Vector2f levelCenter(std::size_t index) const;
     std::optional<std::size_t> levelAt(sf::Vector2f point) const;
@@ -44,16 +45,17 @@ private:
     void updateEmbers();
     void addEmbers(sf::Vector2f position, int count);
 
-    void drawGlow(sf::RenderWindow& window, sf::Vector2f center, float radius, sf::Color color) const;
     void drawBackground(sf::RenderWindow& window) const;
     void drawPath(sf::RenderWindow& window, std::size_t index) const;
     void drawLevel(sf::RenderWindow& window, std::size_t index, bool isHovered) const;
     void drawLock(sf::RenderWindow& window, std::size_t index) const;
+    void drawGarageButton(sf::RenderWindow& window, sf::Vector2f mousePos, const Loadout& loadout) const;
+    void drawBadge(sf::RenderWindow& window, std::size_t index) const;
     void drawInfo(sf::RenderWindow& window, std::size_t index) const;
     void drawEmbers(sf::RenderWindow& window) const;
 
 public:
-    explicit LevelMap(const Resources& resources);
+    LevelMap(const Resources& resources, const Progress& progress);
 
     void setField(const sf::FloatRect& field);
 
@@ -62,11 +64,12 @@ public:
     void draw(sf::RenderWindow& window, sf::Vector2f mousePos, const Loadout& loadout);
 
     // Повертає номер рівня, якщо натиснули на відкритий рівень
-    std::optional<std::size_t> handleClick(sf::Vector2f mousePos, Loadout& loadout);
+    std::optional<std::size_t> handleClick(sf::Vector2f mousePos);
+    bool isGarageClicked(sf::Vector2f mousePos) const { return m_garageButton.contains(mousePos); }
     bool isBackClicked(sf::Vector2f mousePos) const { return m_backButton.contains(mousePos); }
 
-    // Записує перемогу і відкриває наступний рівень
-    void completeLevel(std::size_t index);
+    // Анімація: з наступного рівня падає замок
+    void playUnlock();
 };
 
 #endif // LEVEL_MAP_H
