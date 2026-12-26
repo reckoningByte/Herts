@@ -10,8 +10,8 @@ SetupMenu::SetupMenu(const Resources& resources)
     m_battleButton(createCenteredButton(resources.font, "BATTLE!", 24, { 220.0f, 45.0f }, { 400.0f, 545.0f }, 3.0f))
 {
     // Панелі стоять симетрично відносно середини екрана (x = 400)
-    m_panel1.setPosition({ 385.0f - LoadoutPanel::WIDTH, 72.0f });
-    m_panel2.setPosition({ 415.0f, 72.0f });
+    m_panel1.setPosition({ 385.0f - LoadoutPanel::WIDTH, 64.0f });
+    m_panel2.setPosition({ 415.0f, 64.0f });
     selectMap(0);
 }
 

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 // Чим танк стріляє
 enum class WeaponType {
@@ -11,6 +12,12 @@ enum class WeaponType {
     FLAMETHROWER,
     LASER
 };
+
+// Версії дула. Нульова - стартова, решта сильніші за неї, але рівні між собою
+inline constexpr std::size_t STANDARD = 0;
+// Вогнемет:
+inline constexpr std::size_t RED_HOT = 1;          // дуло довго лишається розжареним
+inline constexpr std::size_t AFTERBURN = 2;        // ворог ще кілька секунд горить сам
 
 // На чому танк їздить
 enum class HullType {
@@ -41,9 +48,13 @@ struct Loadout {
     WeaponType weapon = WeaponType::CLASSIC;
     HullType hull = HullType::MEDIUM;
     std::size_t skin = BLUE_SKIN;
+    std::size_t version = STANDARD;     // версія дула
 };
 
 const HullStats& getHullStats(HullType type);
 std::string getWeaponName(WeaponType type);
+
+// Назви всіх версій дула по порядку. Скільки назв, стільки й версій
+const std::vector<std::string>& getWeaponVersions(WeaponType type);
 
 #endif // LOADOUT_H

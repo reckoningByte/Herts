@@ -22,3 +22,10 @@ std::string getWeaponName(WeaponType type) {
     default: return "Classic";
     }
 }
+
+const std::vector<std::string>& getWeaponVersions(WeaponType type) {
+    static const std::vector<std::string> flamethrower = { "Standard", "Red Hot", "Afterburn" };
+    static const std::vector<std::string> others = { "Standard" };      // нові версії ще попереду
+
+    return type == WeaponType::FLAMETHROWER ? flamethrower : others;
+}

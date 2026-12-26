@@ -27,6 +27,7 @@ struct FlameParticle {
     float size = 6.0f;
     sf::Color color;
     bool isSmoke = false;               // дим одразу сірий, а вогонь сіріє наприкінці
+    bool stopsAtWalls = false;          // струмінь вогнемета гасне об стіну, а вибух і дим ні
 };
 
 struct TankControls {
@@ -84,6 +85,7 @@ private:
 
     // Зброя і кулі (таймери - у кадрах)
     WeaponType m_weapon = WeaponType::CLASSIC;
+    std::size_t m_version = STANDARD;
     float m_damage = 20.0f;             // шкода одного влучання
     float m_bulletSpeed = 10.0f;
     float m_shootCooldown = 0.0f;
@@ -113,8 +115,12 @@ private:
     sf::RectangleShape m_fuelBarBg;
     sf::RectangleShape m_fuelBarFill;
     bool m_isFlaming = false;
-    float m_flameTargetTimer = 0.0f;    // скільки секунд ворог безперервно горить
+    float m_flamePower = 0.0f;          // скільки секунд ворог у вогні: чим довше, тим більша шкода
+    float m_flameHoldTimer = 0.0f;      // скільки ще секунд дуло тримає розігрів без ворога
     std::vector<FlameParticle> m_flames;
+
+    float m_burnTimer = 0.0f;           // скільки ще секунд цей танк горить сам (від Afterburn)
+    bool m_isUnderFlame = false;        // струмінь ще на ньому: ранить він, а не підпал
 
     std::vector<Spark> m_sparks;
     int m_smokeTimer = 0;               // через скільки кадрів згорілий танк випустить дим
@@ -168,15 +174,19 @@ private:
     void updateLaserSight(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy);
     void updateLaserColor(bool hitsEnemy);
 
-    void updateFlamethrower(Tank& enemy);
+    bool updateFlamethrower(const Obstacles& obstacles, Tank& enemy);
+    void updateFlamePower(bool isBurning);
     void emitFlames(sf::Vector2f nozzle, float angleRad);
-    void burnEnemy(Tank& enemy, sf::Vector2f nozzle);
+    bool burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad);
+    float getFlameLength() const;
+    bool flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect target, const Obstacles& obstacles) const;
     void stopFlaming();
 
     // Ефекти, кулі та смужки
     void updateBullets(const Obstacles& obstacles);
     void updateSparks();
-    void updateFlames();
+    void updateFlames(const Obstacles& obstacles);
+    void updateBurning();
     void updateLaserFlicker();
 
     // Знищення танка
@@ -214,6 +224,8 @@ public:
     void setLoadout(const Loadout& loadout, float healthFactor = 1.0f);
     void toggleLaser();
     void takeDamage(float damage);
+    void ignite(float seconds);             // підпалює. Повторно - оновлює час, а не додає
+    void extinguish() { m_burnTimer = 0.0f; }
     void createSparks(sf::Vector2f position, sf::Color color, int count = 8);
     void stopSounds();
     void pauseSounds();

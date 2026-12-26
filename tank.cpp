@@ -34,8 +34,30 @@ namespace {
     const float BARREL_LENGTH = 38.0f;          // від осі вежі до кінця ствола
 
     const float LASER_STEP = 5.0f;              // крок перевірки вздовж променя
-    const float FLAME_DISTANCE = 80.0f;
-    const float FLAME_HALF_ANGLE = 0.45f;       // половина кута ураження вогнем, у радіанах
+
+    // Вогнемет
+    const float FLAME_LENGTH = 50.0f;           // довжина струменя від дула до краю ворожого танка
+    const float LONG_FLAME_LENGTH = 140.0f;     // у Red Hot і Afterburn
+    const float FLAME_SPREAD = 0.2f;            // на стільки радіан струмінь розходиться в кожен бік
+    const float FLAME_SMOKE_START = 0.85f;      // на цій частці життя частинка струменя стає димом
+    const float FLAME_RADIUS = 5.0f;            // найменший радіус частинки
+    const float FULL_POWER = 1.5f;              // стільки секунд вогню спалюють звичайний танк
+
+    // Шкода за кадр: початкова і скільки додає кожна секунда у вогні
+    const float FLAME_DAMAGE = 0.45f;
+    const float FLAME_DAMAGE_GROWTH = 0.8f;
+
+    // Скільки секунд розігрів тримається, коли вогонь не дістає ворога.
+    // Звичайному вистачає, щоб не втратити його через мить неточності, а Red Hot потім ще й остигає повільно
+    const float HOLD_TIME = 0.3f;
+    const float RED_HOT_HOLD_TIME = 3.0f;
+    const float POWER_COOLING = 0.3f;           // скільки секунд розігріву губиться за секунду
+
+    // Afterburn: ворог горить від MIN до MAX секунд, залежно від того, скільки пробув у вогні
+    const float MIN_BURN_TIME = 1.0f;
+    const float MAX_BURN_TIME = 3.0f;
+    const float FULL_IGNITE_TIME = 0.75f;
+    const float BURN_DAMAGE = 5.0f;             // за секунду
 
     const sf::Color BURNT_COLOR(75, 65, 60);    // відтінок згорілого танка
     const int EXPLOSION_FLAMES = 70;            // скільки частинок вогню у вибуху
@@ -44,6 +66,27 @@ namespace {
     // Випадкове число від low до high
     float randomFloat(float low, float high) {
         return low + (high - low) * static_cast<float>(std::rand() % 1000) / 999.0f;
+    }
+
+    bool isInsideObstacle(sf::Vector2f point, const Obstacles& obstacles) {
+        return std::any_of(obstacles.begin(), obstacles.end(), [point](const sf::RectangleShape& block) {
+            return block.getGlobalBounds().contains(point);
+        });
+    }
+
+    // Йде від start до end маленькими кроками і повертає останню точку перед стіною.
+    // Якщо стіни на шляху немає, це сам end
+    sf::Vector2f stopAtWall(sf::Vector2f start, sf::Vector2f end, const Obstacles& obstacles) {
+        const float step = 4.0f;
+        int count = static_cast<int>((end - start).length() / step) + 1;
+
+        sf::Vector2f last = start;
+        for (int i = 1; i <= count; ++i) {
+            sf::Vector2f point = start + (end - start) * (static_cast<float>(i) / static_cast<float>(count));
+            if (isInsideObstacle(point, obstacles)) return last;
+            last = point;
+        }
+        return end;
     }
 
     void setupBar(sf::RectangleShape& background, sf::RectangleShape& fill, sf::Vector2f size,
@@ -145,7 +188,10 @@ void Tank::reset(sf::Vector2f startPosition) {
     m_steamTimer = 0;
     m_revealTimer = 0;
     m_fuelCooldownTimer = 0.0f;
-    m_flameTargetTimer = 0.0f;
+    m_flamePower = 0.0f;
+    m_flameHoldTimer = 0.0f;
+    m_burnTimer = 0.0f;
+    m_isUnderFlame = false;
 
     m_bullets.clear();
     m_sparks.clear();
@@ -187,6 +233,7 @@ void Tank::setLoadout(const Loadout& loadout, float healthFactor) {
     m_hull = getHullStats(loadout.hull);
     m_hull.maxHp *= healthFactor;
     setBodyTexture(m_resources.getBody(loadout.hull, loadout.skin));
+    m_version = loadout.version;
     setWeapon(loadout.weapon);
     m_turretSprite.setScale({ m_hull.turretScale, m_hull.turretScale });
 }
@@ -231,7 +278,11 @@ float Tank::getTurretSize() const {
 
 // Від центру танка: довжина ствола і довжина вогню
 float Tank::getFlameReach() const {
-    return 45.0f * getTurretSize() + FLAME_DISTANCE;
+    return 45.0f * getTurretSize() + getFlameLength() + 30.0f;    // 30 - від краю ворога до його центру
+}
+
+float Tank::getFlameLength() const {
+    return m_version == STANDARD ? FLAME_LENGTH : LONG_FLAME_LENGTH;
 }
 
 sf::Vector2f Tank::getBodySize() const {
@@ -260,7 +311,7 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
         updateWreck();
 
         // Танк загинув, але його кулі й вогонь мають долетіти, а не зависнути
-        updateFlames();
+        updateFlames(obstacles);
         updateBullets(obstacles);
         return;
     }
@@ -281,14 +332,16 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
     updateBars();
 
     if (m_weapon == WeaponType::FLAMETHROWER) {
-        updateFlamethrower(enemy);
+        bool isBurning = updateFlamethrower(obstacles, enemy);
+        updateFlamePower(isBurning);
     }
     else {
         updateGun();
     }
 
-    updateFlames();
+    updateFlames(obstacles);
     updateBullets(obstacles);
+    updateBurning();        // останнім: тут танк може згоріти
 }
 
 // --- РУХ ---
@@ -679,7 +732,8 @@ void Tank::updateLaserFlicker() {
 
 // --- ВОГНЕМЕТ ---
 
-void Tank::updateFlamethrower(Tank& enemy) {
+// Повертає true, якщо в цьому кадрі вогонь дістав ворога
+bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
     // Паливо закінчилося: вогнемет перегрівся і чекає FUEL_COOLDOWN кадрів
     if (m_fuel <= 0.0f && m_fuelCooldownTimer <= 0.0f) {
         m_fuelCooldownTimer = FUEL_COOLDOWN;
@@ -696,10 +750,10 @@ void Tank::updateFlamethrower(Tank& enemy) {
         if (!isCoolingDown) {
             m_fuel = std::min(m_fuel + 0.15f, m_maxFuel);
         }
-        return;
+        return false;
     }
 
-    if (isCoolingDown) return;
+    if (isCoolingDown) return false;
 
     m_fuel = std::max(m_fuel - 0.4f, 0.0f);
 
@@ -714,60 +768,132 @@ void Tank::updateFlamethrower(Tank& enemy) {
     sf::Vector2f nozzle = m_bodySprite.getPosition()
         + sf::Vector2f(std::sin(angleRad) * 47.0f, -std::cos(angleRad) * 40.0f) * getTurretSize();
 
+    // Ствол довгий і може висунутися крізь тонку стіну. Тоді вогонь виходить перед нею
+    nozzle = stopAtWall(m_bodySprite.getPosition(), nozzle, obstacles);
+
     m_revealTimer = REVEAL_TIME;
     emitFlames(nozzle, angleRad);
-    burnEnemy(enemy, nozzle);
+    return burnEnemy(obstacles, enemy, nozzle, angleRad);
+}
+
+// Поки ворог у вогні, шкода росте. Коли вогонь перервався, розігрів ще трохи тримається.
+// Потім звичайний вогнемет забуває його відразу, а Red Hot остигає поступово
+void Tank::updateFlamePower(bool isBurning) {
+    if (isBurning) {
+        m_flamePower += FRAME_TIME;
+        m_flameHoldTimer = (m_version == RED_HOT) ? RED_HOT_HOLD_TIME : HOLD_TIME;
+    }
+    else if (m_flameHoldTimer > 0.0f) {
+        m_flameHoldTimer -= FRAME_TIME;
+    }
+    else if (m_version != RED_HOT) {
+        m_flamePower = 0.0f;
+    }
+    else {
+        m_flamePower = std::max(m_flamePower - POWER_COOLING * FRAME_TIME, 0.0f);
+    }
+
+    if (m_version == RED_HOT) {
+        // Що гарячіше дуло, то воно червоніше
+        float part = std::min(m_flamePower / FULL_POWER, 1.0f);
+        m_turretSprite.setColor(mixColors(sf::Color::White, sf::Color(255, 60, 30), part));
+    }
 }
 
 void Tank::emitFlames(sf::Vector2f nozzle, float angleRad) {
-    for (int i = 0; i < 4; ++i) {
-        // Випадкове відхилення від -0.2 до 0.2 радіана
-        float spread = ((std::rand() % 100) / 100.0f - 0.5f) * 0.4f;
-        float speed = 100.0f + (std::rand() % 80);
+    // Довшому струменю треба більше частинок, щоб він не став рідким
+    float length = getFlameLength();
+    int count = static_cast<int>(5.0f * length / FLAME_LENGTH);
+
+    // Швидкість, з якою частинка, поки ще горить, пролетить рівно довжину струменя.
+    // Радіус віднімаємо, бо вогонь закінчується краєм частинки, а не її центром
+
+    for (int i = 0; i < count; ++i) {
+        float spread = randomFloat(-FLAME_SPREAD, FLAME_SPREAD);
 
         FlameParticle flame;
+        float maxSpeed = (length - FLAME_RADIUS) / (flame.maxLifetime * FLAME_SMOKE_START);
+        float speed = randomFloat(0.5f, 1.1f) * maxSpeed;      // найшвидші трохи заходять на танк
+        flame.stopsAtWalls = true;
         flame.position = nozzle;
         flame.velocity = sf::Vector2f(std::sin(angleRad + spread) * speed, -std::cos(angleRad + spread) * speed);
-        flame.size = 5.0f + (std::rand() % 6);
+        flame.size = randomFloat(FLAME_RADIUS, FLAME_RADIUS * 2.0f);
         flame.color = sf::Color(255, static_cast<std::uint8_t>(200 - std::rand() % 80), 20);
         m_flames.push_back(flame);
     }
 }
 
-// Шкода зростає, поки ворог безперервно перебуває у вогні
-void Tank::burnEnemy(Tank& enemy, sf::Vector2f nozzle) {
-    sf::Vector2f toEnemy = enemy.getBounds().getCenter() - nozzle;
+// Чи торкається струмінь прямокутника target. Пускаємо кілька променів від одного краю
+// струменя до іншого. Досить, щоб хоч один дійшов до цілі раніше, ніж до стіни
+bool Tank::flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect target, const Obstacles& obstacles) const {
+    const int raysPerSide = 2;          // два ліворуч, два праворуч і один посередині
+    const float step = 4.0f;
 
-    // Порівнюємо квадрати відстаней, щоб не рахувати корінь
-    bool isClose = toEnemy.lengthSquared() < FLAME_DISTANCE * FLAME_DISTANCE;
-    if (!isClose || enemy.isDead()) {
-        m_flameTargetTimer = 0.0f;
-        return;
-    }
+    // Частинка має розмір: торкається вже тоді, коли її центр на FLAME_RADIUS від танка
+    sf::Vector2f margin(FLAME_RADIUS, FLAME_RADIUS);
+    target.position -= margin;
+    target.size += margin * 2.0f;
 
-    // Кут між напрямком на ворога і напрямком останньої частинки вогню
-    sf::Vector2f flameDirection = m_flames.back().velocity;
-    float angleToEnemy = std::atan2(toEnemy.y, toEnemy.x);
-    float flameAngle = std::atan2(flameDirection.y, flameDirection.x);
-    float difference = std::abs(angleToEnemy - flameAngle);
-    if (difference > PI) difference = 2.0f * PI - difference;
+    for (int i = -raysPerSide; i <= raysPerSide; ++i) {
+        float rayAngle = angleRad + FLAME_SPREAD * static_cast<float>(i) / static_cast<float>(raysPerSide);
+        sf::Vector2f direction(std::sin(rayAngle), -std::cos(rayAngle));
 
-    if (difference < FLAME_HALF_ANGLE) {
-        m_flameTargetTimer += FRAME_TIME;
-        enemy.takeDamage(0.15f + m_flameTargetTimer * 1.2f);
+        for (float distance = 0.0f; distance <= getFlameLength() - FLAME_RADIUS; distance += step) {
+            sf::Vector2f point = nozzle + direction * distance;
+            if (target.contains(point)) return true;
+            if (isInsideObstacle(point, obstacles)) break;      // далі цей промінь не йде
+        }
     }
-    else {
-        m_flameTargetTimer = 0.0f;
+    return false;
+}
+
+// Ранить ворога, якщо він у струмені. Повертає true, якщо дістали
+bool Tank::burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad) {
+    if (enemy.isDead()) return false;
+
+    if (!flameReaches(nozzle, angleRad, enemy.getBounds(), obstacles)) return false;
+
+    enemy.takeDamage(FLAME_DAMAGE + m_flamePower * FLAME_DAMAGE_GROWTH);
+    if (m_version == AFTERBURN) {
+        float part = std::min(m_flamePower / FULL_IGNITE_TIME, 1.0f);
+        enemy.ignite(MIN_BURN_TIME + (MAX_BURN_TIME - MIN_BURN_TIME) * part);
     }
+    return true;
 }
 
 void Tank::stopFlaming() {
     if (!m_isFlaming) return;
 
     m_isFlaming = false;
-    m_flameTargetTimer = 0.0f;
     m_flameLoopSound.stop();
     m_flameStopSound.play();
+}
+
+// --- ТАНК ГОРИТЬ (AFTERBURN) ---
+
+void Tank::ignite(float seconds) {
+    m_burnTimer = std::max(m_burnTimer, seconds);
+    m_isUnderFlame = true;
+}
+
+void Tank::updateBurning() {
+    if (m_burnTimer <= 0.0f || isDead()) return;
+
+    // Язик полум'я десь на корпусі
+    FlameParticle flame;
+    flame.position = m_bodySprite.getPosition() + sf::Vector2f(randomFloat(-16.0f, 16.0f), randomFloat(-16.0f, 16.0f));
+    flame.velocity = sf::Vector2f(randomFloat(-10.0f, 10.0f), randomFloat(-60.0f, -30.0f));     // вгору
+    flame.maxLifetime = randomFloat(0.25f, 0.5f);
+    flame.size = randomFloat(3.0f, 6.0f);
+    flame.color = sf::Color(255, 200, 20);
+    m_flames.push_back(flame);
+
+    // Відлік і шкода починаються, коли струмінь відпустив
+    if (!m_isUnderFlame) {
+        m_burnTimer -= FRAME_TIME;
+        takeDamage(BURN_DAMAGE * FRAME_TIME);
+    }
+    m_isUnderFlame = false;     // якщо струмінь ще тут, ignite() знову поставить true
 }
 
 // --- ЗНИЩЕННЯ ТАНКА ---
@@ -856,10 +982,13 @@ void Tank::updateSparks() {
     std::erase_if(m_sparks, [](const Spark& spark) { return spark.lifetime <= 0.0f; });
 }
 
-void Tank::updateFlames() {
+void Tank::updateFlames(const Obstacles& obstacles) {
     for (auto& flame : m_flames) {
         flame.position += flame.velocity * FRAME_TIME;
         flame.lifetime += FRAME_TIME;
+        if (flame.stopsAtWalls && isInsideObstacle(flame.position, obstacles)) {
+            flame.lifetime = flame.maxLifetime;     // видалиться внизу разом із догорілими
+        }
 
         // Частинка старіє: спочатку вогонь темнішає, потім стає сірим димом
         float progress = flame.lifetime / flame.maxLifetime;
@@ -869,7 +998,7 @@ void Tank::updateFlames() {
             // Дим і пара поступово стають прозорими, колір не змінюється
             flame.color.a = static_cast<std::uint8_t>(150.0f * (1.0f - progress));
         }
-        else if (progress > 0.6f) {
+        else if (progress > (flame.stopsAtWalls ? FLAME_SMOKE_START : 0.6f)) {      // струмінь сіріє аж на кінці
             flame.color = sf::Color(70, 70, 70, static_cast<std::uint8_t>(255 * (1.0f - progress)));
         }
         else {

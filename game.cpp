@@ -453,6 +453,11 @@ void Game::checkWinner() {
 // Записує перемогу в раунді і готує написи: раунд чи вже весь матч
 void Game::setWinner(int winner) {
     m_winner = winner;
+
+    // Переможець більше не горить, щоб не загинути вже після перемоги
+    m_player1.extinguish();
+    m_player2.extinguish();
+
     if (winner == 1) {
         m_wins1++;
     }

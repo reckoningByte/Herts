@@ -39,17 +39,29 @@ sf::FloatRect LoadoutPanel::weaponTile(std::size_t index) const {
     return rowTile(m_position, index, WEAPONS.size(), 162.0f, 70.0f);
 }
 
+// Скільки версій у дула, на стільки клітинок ділиться ряд
+sf::FloatRect LoadoutPanel::versionTile(std::size_t index, std::size_t count) const {
+    return rowTile(m_position, index, count, 238.0f, 24.0f);
+}
+
 sf::FloatRect LoadoutPanel::hullTile(std::size_t index) const {
-    return rowTile(m_position, index, HULLS.size(), 260.0f, 70.0f);
+    return rowTile(m_position, index, HULLS.size(), 290.0f, 60.0f);
 }
 
 sf::FloatRect LoadoutPanel::skinTile(std::size_t index) const {
-    return rowTile(m_position, index, m_resources.skins.size(), 344.0f, 24.0f);
+    return rowTile(m_position, index, m_resources.skins.size(), 360.0f, 22.0f);
 }
 
 void LoadoutPanel::handleClick(sf::Vector2f mousePos, Loadout& loadout) const {
     for (std::size_t i = 0; i < WEAPONS.size(); ++i) {
-        if (weaponTile(i).contains(mousePos)) loadout.weapon = WEAPONS[i];
+        if (weaponTile(i).contains(mousePos) && loadout.weapon != WEAPONS[i]) {
+            loadout.weapon = WEAPONS[i];
+            loadout.version = STANDARD;     // у нового дула свої версії
+        }
+    }
+    const std::size_t versionCount = getWeaponVersions(loadout.weapon).size();
+    for (std::size_t i = 0; i < versionCount; ++i) {
+        if (versionTile(i, versionCount).contains(mousePos)) loadout.version = i;
     }
     for (std::size_t i = 0; i < HULLS.size(); ++i) {
         if (hullTile(i).contains(mousePos)) loadout.hull = HULLS[i];
@@ -79,12 +91,14 @@ void LoadoutPanel::draw(sf::RenderWindow& window, const Loadout& loadout) const 
         drawTexture(window, m_resources.getTurret(WEAPONS[i]), tile.getCenter(), 0.24f);
     }
 
-    drawCaption(window, "Hull: " + getHullStats(loadout.hull).name, 240.0f);
+    drawVersions(window, loadout);
+
+    drawCaption(window, "Hull: " + getHullStats(loadout.hull).name, 270.0f);
     for (std::size_t i = 0; i < HULLS.size(); ++i) {
         sf::FloatRect tile = hullTile(i);
         drawTile(window, tile, HULLS[i] == loadout.hull);
         // Масштаб у всіх однаковий, тому видно, який корпус більший
-        drawTexture(window, m_resources.getBody(HULLS[i], loadout.skin), tile.getCenter(), 0.23f);
+        drawTexture(window, m_resources.getBody(HULLS[i], loadout.skin), tile.getCenter(), 0.2f);
     }
 
     for (std::size_t i = 0; i < m_resources.skins.size(); ++i) {
@@ -95,6 +109,18 @@ void LoadoutPanel::draw(sf::RenderWindow& window, const Loadout& loadout) const 
         color.setPosition(tile.position + sf::Vector2f(4.0f, 4.0f));
         color.setFillColor(m_resources.skins[i].color);
         window.draw(color);
+    }
+}
+
+void LoadoutPanel::drawVersions(sf::RenderWindow& window, const Loadout& loadout) const {
+    const auto& names = getWeaponVersions(loadout.weapon);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        sf::FloatRect tile = versionTile(i, names.size());
+        drawTile(window, tile, i == loadout.version);
+
+        sf::Text name = createText(m_resources.font, names[i], 12, tile.getCenter());
+        centerOrigin(name);
+        window.draw(name);
     }
 }
 
