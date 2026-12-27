@@ -124,32 +124,57 @@ int Progress::finishLevel(std::size_t level, bool isPerfect) {
 
     if (level == m_completed) {
         m_completed++;
-        if (getLevels()[level].isBoss) fillChest();
+        if (getLevels()[level].isBoss) fillChest(getLevels()[level].botLoadout.weapon);
     }
 
     save();
     return reward;
 }
 
-// Три випадкові картки, усі для різних дул. Їх одразу записують у файл,
-// тому перезапуск гри інших карток не дасть
-void Progress::fillChest() {
-    std::vector<WeaponType> types = {
-        WeaponType::CLASSIC, WeaponType::DOUBLE, WeaponType::FLAMETHROWER, WeaponType::LASER
-    };
-    // Перемішуємо: кожен елемент міняємо місцями з випадковим із тих, що перед ним
-    for (std::size_t i = types.size() - 1; i > 0; --i) {
-        std::swap(types[i], types[static_cast<std::size_t>(std::rand()) % (i + 1)]);
+bool Progress::hasWeapon(const WeaponCard& card) const {
+    return std::any_of(m_weapons.begin(), m_weapons.end(), [&card](const WeaponCard& owned) {
+        return owned.weapon == card.weapon && owned.version == card.version;
+    });
+}
+
+// Три випадкові картки, яких гравець ще не має. Одна з них завжди для дула боса.
+// Їх одразу записують у файл, тому перезапуск гри інших карток не дасть
+void Progress::fillChest(WeaponType bossWeapon) {
+    std::vector<WeaponCard> cards;
+    for (WeaponType type : { WeaponType::CLASSIC, WeaponType::DOUBLE, WeaponType::FLAMETHROWER, WeaponType::LASER }) {
+        // Стартову версію не кладемо, хіба що інших у дула ще немає
+        std::size_t count = getWeaponVersions(type).size();
+        for (std::size_t version = (count > 1) ? 1 : 0; version < count; ++version) {
+            WeaponCard card{ type, version };
+            if (!hasWeapon(card)) cards.push_back(card);
+        }
     }
 
+    // Перемішуємо: кожен елемент міняємо місцями з випадковим із тих, що перед ним
+    auto shuffle = [](std::vector<WeaponCard>& list) {
+        for (std::size_t i = list.size(); i > 1; --i) {
+            std::swap(list[i - 1], list[static_cast<std::size_t>(std::rand()) % i]);
+        }
+    };
+    shuffle(cards);
+    // Дуло боса наперед, а порядок решти не змінюється
+    std::stable_partition(cards.begin(), cards.end(), [bossWeapon](const WeaponCard& card) {
+        return card.weapon == bossWeapon;
+    });
+
+    // Спершу беремо картки для різних дул, а якщо їх забракне, то будь-які
     m_chestCards.clear();
-    for (std::size_t i = 0; i < CHEST_SIZE; ++i) {
-        // Стартову версію не кладемо, хіба що інших у дула ще немає
-        std::size_t upgrades = getWeaponVersions(types[i]).size() - 1;
-        std::size_t version = STANDARD;
-        if (upgrades > 0) version = 1 + static_cast<std::size_t>(std::rand()) % upgrades;
-        m_chestCards.push_back({ types[i], version });
+    for (bool allowSameWeapon : { false, true }) {
+        for (const auto& card : cards) {
+            if (m_chestCards.size() == CHEST_SIZE) break;
+
+            bool isRepeated = std::any_of(m_chestCards.begin(), m_chestCards.end(), [&](const WeaponCard& taken) {
+                return taken.weapon == card.weapon && (!allowSameWeapon || taken.version == card.version);
+            });
+            if (!isRepeated) m_chestCards.push_back(card);
+        }
     }
+    shuffle(m_chestCards);      // щоб картка боса не завжди була першою
 }
 
 WeaponCard Progress::takeCard(std::size_t index) {

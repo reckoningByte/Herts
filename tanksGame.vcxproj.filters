@@ -51,6 +51,15 @@
     <ClCompile Include="garage_screen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="fire_ground.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="fire_boss.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="result_panel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="tank_picture.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -114,6 +123,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="garage_screen.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="fire_ground.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="fire_boss.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="result_panel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="tank_picture.h">

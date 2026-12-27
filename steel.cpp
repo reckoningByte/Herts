@@ -88,6 +88,14 @@ void drawHangingPlate(sf::RenderWindow& window, const Resources& resources, sf::
     }
 }
 
+float bounceIn(float part) {
+    const float hit = 0.6f;             // у цю мить табличка вперше долітає донизу
+    if (part < hit) return (part / hit) * (part / hit);
+
+    float after = (part - hit) / (1.0f - hit);
+    return 1.0f - 0.12f * 4.0f * after * (1.0f - after);
+}
+
 void drawGlow(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center, float radius, sf::Color color) {
     sf::Sprite sprite(resources.glow);
     sf::Vector2f size(resources.glow.getSize());

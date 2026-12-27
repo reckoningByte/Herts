@@ -4,7 +4,8 @@
 namespace {
     // Порядок такий самий, як у MapType
     const std::vector<std::string> MAP_NAMES = {
-        "Cross", "Bunkers", "Pillars", "Zigzag", "Fortress", "Arena", "Forest", "Random"
+        "Cross", "Bunkers", "Pillars", "Zigzag", "Fortress", "Arena", "Forest",
+        "Canals", "Geysers", "Crucible", "Bridges", "Kiln", "Inferno", "Random"
     };
 
     sf::RectangleShape createBlock(sf::Vector2f size, sf::Vector2f position, sf::Color color) {
@@ -94,6 +95,112 @@ namespace {
         });
     }
 
+    // --- ВОГНЯНІ КАРТИ (другий розділ) ---
+    // Теж симетричні. Стіни закривають далекі постріли, а лава ділить поле:
+    // об'їхати її довго, а навпростець гаряче
+
+    BattleMap createFireMap(const std::vector<Block>& blocks, const std::vector<sf::FloatRect>& lava,
+        const std::vector<Vent>& vents)
+    {
+        BattleMap map;
+        map.isSteel = true;
+        map.isFire = true;
+        for (const auto& block : blocks) {
+            map.obstacles.push_back(createBlock(block.size, block.position, sf::Color(92, 80, 78)));
+        }
+        map.lava = lava;
+        map.vents = vents;
+        return map;
+    }
+
+    // Два канали ділять поле навпіл, між ними широкий міст. Стовпи обабіч мосту
+    // не дають прострілити карту наскрізь
+    BattleMap createCanalsMap() {
+        return createFireMap(
+            {
+                { { 215.0f, 120.0f }, { 30.0f, 150.0f } }, { { 555.0f, 330.0f }, { 30.0f, 150.0f } },
+                { { 215.0f, 440.0f }, { 110.0f, 30.0f } }, { { 475.0f, 130.0f }, { 110.0f, 30.0f } },
+                { { 280.0f, 265.0f }, { 28.0f, 70.0f } }, { { 492.0f, 265.0f }, { 28.0f, 70.0f } }
+            },
+            { { { 374.0f, 0.0f }, { 52.0f, 215.0f } }, { { 374.0f, 385.0f }, { 52.0f, 215.0f } } },
+            {});
+    }
+
+    // Стіни хрестом і п'ять решіток на головних дорогах
+    BattleMap createGeysersMap() {
+        return createFireMap(
+            {
+                { { 378.0f, 105.0f }, { 44.0f, 100.0f } }, { { 378.0f, 395.0f }, { 44.0f, 100.0f } },
+                { { 190.0f, 278.0f }, { 90.0f, 44.0f } }, { { 520.0f, 278.0f }, { 90.0f, 44.0f } },
+                { { 70.0f, 120.0f }, { 90.0f, 28.0f } }, { { 640.0f, 452.0f }, { 90.0f, 28.0f } }
+            },
+            {},
+            {
+                { { 400.0f, 300.0f }, 0.0f },
+                { { 270.0f, 165.0f }, 1.5f }, { { 530.0f, 435.0f }, 1.5f },
+                { { 270.0f, 435.0f }, 3.0f }, { { 530.0f, 165.0f }, 3.0f }
+            });
+    }
+
+    // Чотири басейни навколо стовпа
+    BattleMap createCrucibleMap() {
+        return createFireMap(
+            {
+                { { 368.0f, 268.0f }, { 64.0f, 64.0f } },
+                { { 130.0f, 200.0f }, { 28.0f, 200.0f } }, { { 642.0f, 200.0f }, { 28.0f, 200.0f } },
+                { { 330.0f, 92.0f }, { 140.0f, 26.0f } }, { { 330.0f, 482.0f }, { 140.0f, 26.0f } }
+            },
+            {
+                { { 235.0f, 145.0f }, { 105.0f, 95.0f } }, { { 460.0f, 145.0f }, { 105.0f, 95.0f } },
+                { { 235.0f, 360.0f }, { 105.0f, 95.0f } }, { { 460.0f, 360.0f }, { 105.0f, 95.0f } }
+            },
+            { { { 400.0f, 165.0f }, 0.0f }, { { 400.0f, 435.0f }, 2.2f } });
+    }
+
+    // Довгі канали з мостами, і на кожному мосту решітка
+    BattleMap createBridgesMap() {
+        return createFireMap(
+            {
+                { { 250.0f, 284.0f }, { 90.0f, 32.0f } }, { { 460.0f, 284.0f }, { 90.0f, 32.0f } },
+                { { 385.0f, 90.0f }, { 30.0f, 62.0f } }, { { 385.0f, 448.0f }, { 30.0f, 62.0f } },
+                { { 170.0f, 90.0f }, { 90.0f, 28.0f } }, { { 540.0f, 482.0f }, { 90.0f, 28.0f } }
+            },
+            {
+                { { 110.0f, 180.0f }, { 235.0f, 44.0f } }, { { 455.0f, 180.0f }, { 235.0f, 44.0f } },
+                { { 110.0f, 376.0f }, { 235.0f, 44.0f } }, { { 455.0f, 376.0f }, { 235.0f, 44.0f } }
+            },
+            { { { 400.0f, 202.0f }, 0.0f }, { { 400.0f, 398.0f }, 2.2f } });
+    }
+
+    // Тісна піч: короткі коридори, далеко не постріляєш
+    BattleMap createKilnMap() {
+        return createFireMap(
+            {
+                { { 250.0f, 115.0f }, { 28.0f, 175.0f } }, { { 522.0f, 310.0f }, { 28.0f, 175.0f } },
+                { { 250.0f, 400.0f }, { 160.0f, 28.0f } }, { { 390.0f, 172.0f }, { 160.0f, 28.0f } },
+                { { 90.0f, 230.0f }, { 28.0f, 140.0f } }, { { 682.0f, 230.0f }, { 28.0f, 140.0f } }
+            },
+            { { { 335.0f, 262.0f }, { 130.0f, 76.0f } } },
+            {
+                { { 180.0f, 165.0f }, 0.0f }, { { 620.0f, 435.0f }, 0.0f },
+                { { 180.0f, 470.0f }, 2.2f }, { { 620.0f, 130.0f }, 2.2f }
+            });
+    }
+
+    // Арена вогняного боса: лава по кутах, решітки зверху і знизу
+    BattleMap createInfernoMap() {
+        return createFireMap(
+            {
+                { { 280.0f, 262.0f }, { 34.0f, 76.0f } }, { { 486.0f, 262.0f }, { 34.0f, 76.0f } },
+                { { 355.0f, 92.0f }, { 90.0f, 26.0f } }, { { 355.0f, 482.0f }, { 90.0f, 26.0f } }
+            },
+            {
+                { { 130.0f, 120.0f }, { 150.0f, 52.0f } }, { { 520.0f, 120.0f }, { 150.0f, 52.0f } },
+                { { 130.0f, 428.0f }, { 150.0f, 52.0f } }, { { 520.0f, 428.0f }, { 150.0f, 52.0f } }
+            },
+            { { { 400.0f, 175.0f }, 0.0f }, { { 400.0f, 425.0f }, 2.2f } });
+    }
+
     // Руїни і кущі. Карта симетрична відносно центру (400, 300), тому сторони рівні
     BattleMap createForestMap() {
         const sf::Color stone(105, 110, 100);
@@ -133,6 +240,16 @@ bool BattleMap::isInBush(sf::Vector2f point) const {
     return false;
 }
 
+bool BattleMap::isHot(sf::Vector2f point) const {
+    for (const auto& pool : lava) {
+        if (pool.contains(point)) return true;
+    }
+    for (const auto& vent : vents) {
+        if ((point - vent.center).length() < vent.radius + 8.0f) return true;
+    }
+    return false;
+}
+
 std::string getMapName(MapType type) {
     return MAP_NAMES[static_cast<std::size_t>(type)];
 }
@@ -150,6 +267,12 @@ BattleMap createMap(MapType type) {
     case MapType::FORTRESS: return createFortressMap();
     case MapType::ARENA: return createArenaMap();
     case MapType::FOREST: return createForestMap();
+    case MapType::CANALS: return createCanalsMap();
+    case MapType::GEYSERS: return createGeysersMap();
+    case MapType::CRUCIBLE: return createCrucibleMap();
+    case MapType::BRIDGES: return createBridgesMap();
+    case MapType::KILN: return createKilnMap();
+    case MapType::INFERNO_ARENA: return createInfernoMap();
     default: return createCrossMap();
     }
 }

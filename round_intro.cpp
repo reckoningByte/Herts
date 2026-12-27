@@ -32,15 +32,6 @@ namespace {
     float smooth(float part) {
         return part * part * (3.0f - 2.0f * part);
     }
-
-    // Падіння з одним відскоком: 0 - угорі, 1 - на місці
-    float bounce(float part) {
-        const float hit = 0.6f;             // у цю мить табличка вперше долітає донизу
-        if (part < hit) return (part / hit) * (part / hit);
-
-        float after = (part - hit) / (1.0f - hit);
-        return 1.0f - 0.12f * 4.0f * after * (1.0f - after);
-    }
 }
 
 RoundIntro::RoundIntro(const Resources& resources)
@@ -101,7 +92,7 @@ void RoundIntro::drawSign(sf::RenderWindow& window) {
     float hiddenY = ceiling - SIGN_SIZE.y;                  // табличка повністю за екраном
     float shownY = m_field.getCenter().y - 95.0f;
 
-    float part = bounce(partOf(m_time, 0.0f, DROP_END));
+    float part = bounceIn(partOf(m_time, 0.0f, DROP_END));
     float lift = partOf(m_time, LIFT_START, FIGHT_START);
     part -= lift * lift;                                    // угору - дедалі швидше
 

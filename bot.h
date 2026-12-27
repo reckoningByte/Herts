@@ -20,8 +20,11 @@ private:
     sf::Vector2f cellCenter(int index) const;
 
 public:
-    // tankRadius - ближче до стіни центр танка не проїде
-    void build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field, float tankRadius);
+    // tankRadius - ближче до стіни центр танка не проїде.
+    // hidesFromTarget - шлях веде за стінами, де ворог не бачить і не дострелить
+    void build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field, float tankRadius,
+        const BattleMap* hotMap = nullptr,      // якщо задано, лаву й решітки краще об'їхати
+        bool hidesFromTarget = false);
     float distanceFrom(sf::Vector2f point) const;
 
     // Куди їхати з цієї точки, щоб наблизитися до ворога
@@ -36,6 +39,8 @@ struct BotSkill {
     int reactionTime = 0;               // з яким запізненням (у кадрах) помічає рух ворога
     int shotPause = 0;                  // найбільша зайва пауза між пострілами, у кадрах
     bool avoidsAim = true;              // чи тікає з лінії вогню ще до пострілу
+    // Чи воює ривками: підкрадається за стінами, накопичує нітро і кидається впритул
+    bool rushes = false;
 };
 
 // Бот. Щокадру дивиться на гру і вирішує, які "кнопки" натиснути.
@@ -87,11 +92,22 @@ private:
     int m_strafeDirection = 1;          // їздити перед ворогом вперед чи назад
     int m_strafeTimer = 0;
 
+    // Для ботів, що воюють ривками (BotSkill::rushes)
+    bool m_isDashing = false;           // зараз кидається на ворога, а не ховається
+    int m_waitFrames = 0;               // скільки кадрів уже чекає слушної миті
+    sf::Vector2f m_checkedPosition;     // де був під час останньої перевірки, чи не застряг
+    int m_escapeFrames = 0;             // скільки ще кадрів вибирається з кута
+    Move m_escapeMove;
+
     // Спостереження
     void lookForEnemy();
     bool isEnemyVisible() const;
     void updateStrafe();
     void updateMistakes();
+    void updateDash();
+    void checkIfStuck();
+    bool isExposed(sf::Vector2f position) const;
+    float rateSneaking(const Body& body, const Move& move) const;
     sf::Vector2f getAimPosition() const;
     void findThreats();
 

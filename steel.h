@@ -19,6 +19,10 @@ void drawChain(sf::RenderWindow& window, const Resources& resources, sf::Vector2
 void drawHangingPlate(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center,
     sf::Vector2f size, float ceilingY, sf::Color borderColor);
 
+// Падіння таблички з одним відскоком. part - частка часу від 0 до 1,
+// повертає частку шляху: 0 - угорі, 1 - на місці
+float bounceIn(float part);
+
 // Світіння. BlendAdd додає колір до того, що вже намальовано, тому воно схоже на світло
 void drawGlow(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center, float radius, sf::Color color);
 

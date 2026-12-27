@@ -58,17 +58,18 @@ Game::Game()
     m_setupMenu(m_resources),
     m_intro(m_resources),
     m_pauseMenu(m_resources),
-    m_menuButton(createCenteredButton(m_resources.font, "MENU", 18, { 140.0f, 36.0f }, { 0.0f, 0.0f }, 2.0f)),
+    m_resultPanel(m_resources),
     m_nextButton(createCenteredButton(m_resources.font, "NEXT ROUND", 18, { 210.0f, 40.0f }, { 0.0f, 0.0f }, 2.0f)),
     m_scoreText(createText(m_resources.font, "", 20, { 0.0f, 0.0f })),
     m_winText(createText(m_resources.font, "", 36, { 0.0f, 0.0f }, sf::Color::Yellow)),
-    m_rewardText(createText(m_resources.font, "", 20, { 0.0f, 0.0f }, sf::Color(255, 215, 110))),
     m_roundEndSound(m_resources.roundEnd),
     m_matchWinSound(m_resources.matchWin),
     m_controls1(createControls1()),
     m_controls2(createControls2()),
     m_player1(m_resources, 1),
-    m_player2(m_resources, 2)
+    m_player2(m_resources, 2),
+    m_fireGround(m_resources),
+    m_fireBoss(m_resources)
 {
     m_window.setFramerateLimit(60);
     m_window.setKeyRepeatEnabled(false);        // затиснута клавіша - одне натискання, інакше пауза блимала б
@@ -77,8 +78,6 @@ Game::Game()
     m_winText.setStyle(sf::Text::Bold);
     m_winText.setOutlineThickness(2.0f);        // обводка, щоб напис було видно на тлі стін
     m_winText.setOutlineColor(sf::Color::Black);
-    m_rewardText.setOutlineThickness(2.0f);
-    m_rewardText.setOutlineColor(sf::Color::Black);
     handleResize(m_window.getSize());   // задає поле, камеру і місця елементів бою
 }
 
@@ -164,6 +163,8 @@ void Game::handleResize(sf::Vector2u windowSize) {
     m_setupMenu.setField(m_field);
     m_intro.setField(m_field);
     m_pauseMenu.setField(m_field);
+    m_resultPanel.setField(m_field);
+    m_fireGround.setField(m_field);
 
     placeBattleUi();
 }
@@ -176,10 +177,10 @@ void Game::placeBattleUi() {
     float bottom = top + m_field.size.y;
     float centerX = m_field.getCenter().x;
 
-    m_menuButton.setCenter({ centerX, top + 30.0f });
     m_scoreText.setPosition({ centerX, top + 66.0f });
+    m_scoreText.setOutlineThickness(2.0f);      // щоб читалося й на лаві
+    m_scoreText.setOutlineColor(sf::Color::Black);
     m_winText.setPosition({ centerX, top + 110.0f });
-    m_rewardText.setPosition({ centerX, top + 146.0f });
     m_nextButton.setCenter({ centerX, bottom - 60.0f });
 
     m_player1.setNitroBarPosition({ left + 50.0f, bottom - 40.0f });
@@ -257,8 +258,8 @@ void Game::handleBattleClick() {
     if (canPause() && m_pauseMenu.isPauseClicked(m_mousePos)) {
         setPaused(true);
     }
-    else if (isMatchOver() && m_menuButton.contains(m_mousePos)) {
-        exitBattle();
+    else if (isMatchOver()) {
+        if (auto button = m_resultPanel.handleClick(m_mousePos)) pressResultButton(*button);
     }
     else if (m_winner != 0 && m_nextButton.contains(m_mousePos)) {
         pressNextButton();
@@ -268,16 +269,25 @@ void Game::handleBattleClick() {
     }
 }
 
-// Нижня кнопка після раунду. Її натискають мишею або клавішею Enter
+// Клавіша Enter або нижня кнопка після раунду
 void Game::pressNextButton() {
-    if (isLevelWon()) {
-        exitBattle();
-    }
-    else if (isMatchOver()) {
-        startMatch(m_mode);
+    if (isMatchOver()) {
+        pressResultButton(ResultButton::MAIN);
     }
     else {
         startRound();
+    }
+}
+
+// Після перемоги на рівні головна кнопка веде на мапу, а в решті випадків запускає матч ще раз.
+// Друга кнопка - навпаки
+void Game::pressResultButton(ResultButton button) {
+    bool isMain = button == ResultButton::MAIN;
+    if (isMain == isLevelWon()) {
+        exitBattle();
+    }
+    else {
+        startMatch(m_mode);
     }
 }
 
@@ -325,18 +335,17 @@ void Game::startMatch(GameMode mode) {
     if (mode == GameMode::CAMPAIGN) {
         // Карту і танк бота задає рівень
         const Level& level = getLevels()[m_levelIndex];
-        m_player2.setLoadout(level.botLoadout, level.botHealth);
+        m_player2.setLoadout(level.botLoadout, level.botTraits);
         m_map = createMap(level.map);
-        m_menuButton.setLabel("MAP");
         m_pauseMenu.setExitLabel("MAP");
     }
     else {
         m_player2.setLoadout(m_loadout2);
         m_map = createMap(m_setupMenu.getMap());
-        m_menuButton.setLabel("MENU");
         m_pauseMenu.setExitLabel("MENU");
     }
 
+    m_fireGround.reset(m_map);
     m_wins1 = 0;
     m_wins2 = 0;
     updateScoreText();
@@ -350,6 +359,8 @@ void Game::startRound() {
     m_player2.reset(m_field.getCenter());
 
     m_bot.reset(getLevels()[m_levelIndex].botSkill);
+    m_fireGround.startRound();
+    m_fireBoss.reset(isFireBossFight());
     m_mouseControl.reset();
     m_winner = 0;
     m_isPaused = false;
@@ -370,7 +381,7 @@ void Game::startIntro() {
         subtitle = "BOSS FIGHT";
     }
     else if (m_mode == GameMode::CAMPAIGN) {
-        subtitle = "LEVEL " + std::to_string(m_levelIndex + 1);
+        subtitle = "LEVEL " + std::to_string(getLevelNumber(m_levelIndex));
     }
 
     m_intro.start(title, subtitle, isBossFight());
@@ -433,6 +444,10 @@ bool Game::isBossFight() const {
     return m_mode == GameMode::CAMPAIGN && getLevels()[m_levelIndex].isBoss;
 }
 
+bool Game::isFireBossFight() const {
+    return isBossFight() && getChapters()[getChapterIndex(m_levelIndex)].isFire;
+}
+
 // Чи пройдено рівень щойно закінченим матчем
 bool Game::isLevelWon() const {
     return m_mode == GameMode::CAMPAIGN && m_wins1 == WINS_NEEDED;
@@ -469,11 +484,13 @@ void Game::updateBattle() {
     m_intro.update();           // і після початку бою: ще мить видно FIGHT!
     if (wasIntro) {
         placeTanksForIntro();
+        updateFire();           // вогонь на карті живе вже під час заставки
         return;
     }
 
     checkWinner();
     updateNextRound();
+    if (isMatchOver()) m_resultPanel.update();
 
     TankInput input1 = readKeyboard(m_controls1);
     m_mouseControl.addTo(input1);
@@ -493,6 +510,15 @@ void Game::updateBattle() {
     handleArcHits(m_player2, m_player1);
     handleBulletHits(m_player1, m_player2);
     handleBulletHits(m_player2, m_player1);
+
+    updateFire();
+}
+
+// Під час заставки і після кінця раунду вогонь на підлозі горить, але не ранить
+void Game::updateFire() {
+    bool canHurt = m_winner == 0 && !m_intro.isActive();
+    m_fireBoss.update(m_player2, m_player1, m_fireGround, canHurt);
+    m_fireGround.update(m_player1, m_player2, canHurt);
 }
 
 void Game::checkWinner() {
@@ -524,15 +550,12 @@ void Game::setWinner(int winner) {
     }
     updateScoreText();
 
-    m_winText.setString(getPlayerName(winner) + (isMatchOver() ? " WINS THE MATCH!" : " WINS THE ROUND"));
-    if (isLevelWon() && isBossFight()) {
-        m_winText.setString("THE BOSS IS DEFEATED!");
+    if (isMatchOver()) {
+        showResult();
     }
-    centerOrigin(m_winText);
-
-    m_rewardText.setString("");
-    if (isLevelWon()) {
-        giveReward();
+    else {
+        m_winText.setString(getPlayerName(winner) + " WINS THE ROUND");
+        centerOrigin(m_winText);
     }
 
     // Звук перемоги - лише за виграний матч. Програний ботові матч звучить як звичайний раунд
@@ -547,8 +570,28 @@ void Game::setWinner(int winner) {
     updateNextButton();
 }
 
-// Записує пройдений рівень і готує напис про нагороду
-void Game::giveReward() {
+// Готує табличку з підсумком матчу
+void Game::showResult() {
+    const sf::Color gold(255, 200, 90);
+    const sf::Color red(235, 70, 50);
+    std::string score = std::to_string(m_wins1) + " : " + std::to_string(m_wins2);
+
+    if (m_mode == GameMode::TWO_PLAYERS) {
+        m_resultPanel.show(getPlayerName(m_winner) + " WINS", gold, "Rounds " + score, "PLAY AGAIN", "MENU");
+    }
+    else if (isLevelWon()) {
+        std::string reward = giveReward();      // спершу нагорода: вона може додати скриню
+        m_resultPanel.show(isBossFight() ? "BOSS DEFEATED" : "VICTORY", gold,
+            reward.empty() ? "Rounds " + score : reward,
+            m_progress.hasChest() ? "OPEN THE CHEST" : "TO THE MAP", "PLAY AGAIN");
+    }
+    else {
+        m_resultPanel.show("DEFEAT", red, "Rounds " + score, "PLAY AGAIN", "TO THE MAP");
+    }
+}
+
+// Записує пройдений рівень і повертає напис про нагороду. Порожній, якщо нагороди немає
+std::string Game::giveReward() {
     bool isFirstWin = m_levelIndex == m_progress.getCompleted();
     bool isPerfect = m_wins2 == 0;      // суперник не виграв жодного раунду
     int coins = m_progress.finishLevel(m_levelIndex, isPerfect);
@@ -556,14 +599,9 @@ void Game::giveReward() {
     if (isFirstWin) m_levelMap.playUnlock();
 
     if (coins > 0) {
-        std::string label = "+" + std::to_string(coins) + " COINS";
-        if (isPerfect) label += "   PERFECT!";
-        m_rewardText.setString(label);
+        return "+" + std::to_string(coins) + " COINS" + (isPerfect ? "   PERFECT!" : "");
     }
-    else if (isBossFight() && isFirstWin) {
-        m_rewardText.setString("THE CHEST IS YOURS");
-    }
-    centerOrigin(m_rewardText);
+    return isBossFight() && isFirstWin ? "THE CHEST IS YOURS" : "";
 }
 
 // Відлік до наступного раунду. Після кінця матчу нічого не запускаємо: вирішує гравець
@@ -580,17 +618,9 @@ void Game::updateNextRound() {
 }
 
 void Game::updateNextButton() {
-    if (isLevelWon()) {
-        m_nextButton.setLabel(m_progress.hasChest() ? "OPEN THE CHEST" : "TO THE MAP");
-    }
-    else if (isMatchOver()) {
-        m_nextButton.setLabel("PLAY AGAIN");
-    }
-    else {
-        // ceil округлює вгору: 2.3 секунди показуємо як 3
-        int seconds = static_cast<int>(std::ceil(m_nextRoundTime));
-        m_nextButton.setLabel("NEXT ROUND (" + std::to_string(seconds) + ")");
-    }
+    // ceil округлює вгору: 2.3 секунди показуємо як 3
+    int seconds = static_cast<int>(std::ceil(m_nextRoundTime));
+    m_nextButton.setLabel("NEXT ROUND (" + std::to_string(seconds) + ")");
 }
 
 // Йдемо від кулі до кулі маленькими кроками: чи є на цьому відрізку танк
@@ -682,27 +712,29 @@ void Game::drawMainMenu() {
 
 void Game::drawBattle() {
     if (m_map.isSteel) drawGround();
+    m_fireGround.drawFloor(m_window);
+    m_fireBoss.draw(m_window);
     for (const auto& block : m_map.obstacles) {
         drawBlock(block);
     }
 
     m_player1.draw(m_window);
     m_player2.draw(m_window);
+    m_fireGround.drawFlames(m_window);
     drawBushes();       // після танків, щоб кущі їх закривали
 
     if (canPause()) {
         m_pauseMenu.drawPauseButton(m_window, m_mousePos);
     }
-    else {
-        m_menuButton.updateHover(m_mousePos, sf::Color(80, 80, 80), sf::Color(110, 110, 110));
-        m_menuButton.draw(m_window);
-    }
     m_window.draw(m_scoreText);
+    if (!m_intro.isActive() && m_winner == 0) m_fireGround.drawTimer(m_window);
     m_intro.draw(m_window);
 
-    if (m_winner != 0) {
+    if (isMatchOver()) {
+        m_resultPanel.draw(m_window, m_mousePos);
+    }
+    else if (m_winner != 0) {
         m_window.draw(m_winText);
-        m_window.draw(m_rewardText);
         m_nextButton.updateHover(m_mousePos, GREEN, GREEN_HOVERED);
         m_nextButton.draw(m_window);
     }
@@ -716,7 +748,7 @@ void Game::drawBattle() {
 void Game::drawGround() {
     sf::Sprite plates(m_resources.steelPlates, sf::IntRect({ 0, 0 }, sf::Vector2i(m_field.size) + sf::Vector2i(1, 1)));
     plates.setPosition(m_field.position);
-    plates.setColor(sf::Color(215, 218, 225));
+    plates.setColor(m_map.isFire ? sf::Color(200, 160, 148) : sf::Color(215, 218, 225));
     m_window.draw(plates);
 }
 

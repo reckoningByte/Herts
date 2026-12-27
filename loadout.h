@@ -25,6 +25,7 @@ inline constexpr std::size_t TESLA = 3;            // між кулями тяг
 // Вогнемет:
 inline constexpr std::size_t RED_HOT = 1;          // дуло довго лишається розжареним
 inline constexpr std::size_t AFTERBURN = 2;        // ворог ще кілька секунд горить сам
+inline constexpr std::size_t INFERNO = 3;          // обидва ефекти разом. Лише для боса, у гаражі немає
 
 // На чому танк їздить
 enum class HullType {
@@ -63,6 +64,9 @@ std::string getWeaponName(WeaponType type);
 
 // Назви всіх версій дула по порядку. Скільки назв, стільки й версій
 const std::vector<std::string>& getWeaponVersions(WeaponType type);
+
+// Повна назва, наприклад "Red Hot Flamethrower"
+std::string getFullWeaponName(WeaponType type, std::size_t version);
 
 // Опис для картки, кожен елемент - окремий рядок
 std::vector<std::string> getWeaponDescription(WeaponType type, std::size_t version);

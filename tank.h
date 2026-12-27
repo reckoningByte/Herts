@@ -66,6 +66,15 @@ struct TankInput {
 // Перетворює натиснуті клавіші на дії танка
 TankInput readKeyboard(const TankControls& controls);
 
+// Чим цей танк відрізняється від звичайного: для ботів і босів
+struct TankTraits {
+    float health = 1.0f;                // у скільки разів більше здоров'я, ніж дає корпус
+    float speed = 1.0f;                 // і швидкості
+    bool isFireproof = false;           // лава і вогонь на підлозі не ранять
+    sf::Color tint = sf::Color::White;  // відтінок корпусу. Білий - без змін
+    float empTime = 1.0f;               // яку частку звичайного часу діє на нього EMP
+};
+
 class Tank {
 private:
     const Resources& m_resources;       // спільні для обох танків картинки і звуки
@@ -77,6 +86,8 @@ private:
     TankInput m_input;                  // дії в поточному кадрі
     int m_playerNumber;
 
+    TankTraits m_traits;
+    float m_speedBoost = 1.0f;          // тимчасове прискорення, до кінця раунду
     HullStats m_hull = getHullStats(HullType::MEDIUM);     // швидкість, здоров'я і нітро корпусу
 
     // Здоров'я
@@ -201,6 +212,8 @@ private:
     void updateBurst();
     bool usesBurst() const { return m_weapon == WeaponType::CLASSIC && m_version == BURST; }
     void shootAuto();
+    bool keepsHeat() const { return m_version == RED_HOT || m_version == INFERNO; }        // для вогнемета
+    bool ignitesEnemy() const { return m_version == AFTERBURN || m_version == INFERNO; }
     bool usesAuto() const { return m_weapon == WeaponType::CLASSIC && m_version == AUTO; }
     void shootDouble();
     void updateChargeShot();
@@ -217,7 +230,6 @@ private:
     void updateFlamePower(bool isBurning);
     void emitFlames(sf::Vector2f nozzle, float angleRad);
     bool burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad);
-    float getFlameLength() const;
     bool flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect target, const Obstacles& obstacles) const;
     void stopFlaming();
 
@@ -261,8 +273,9 @@ public:
     void setNitroBarPosition(sf::Vector2f position);
 
     // Ставить вибрані дуло, корпус і скін. Здоров'я оновить reset().
-    // healthFactor - у скільки разів більше здоров'я (для босів)
-    void setLoadout(const Loadout& loadout, float healthFactor = 1.0f);
+    void setLoadout(const Loadout& loadout, const TankTraits& traits = TankTraits{});
+    void setSpeedBoost(float factor) { m_speedBoost = factor; }
+    void setTint(sf::Color color) { m_bodySprite.setColor(color); }
     void toggleLaser();
     void takeDamage(float damage);
     void hitByEmp(int pairId);              // куля EMP з пари pairId влучила в цей танк
@@ -274,6 +287,8 @@ public:
     void resumeSounds();
 
     bool isDead() const { return m_hp <= 0.0f; }
+    bool isFireproof() const { return m_traits.isFireproof; }
+    float getHealthPart() const { return m_hp / m_hull.maxHp; }     // 1 - цілий, 0 - знищений
     float getDamage() const { return m_damage; }
     WeaponType getWeapon() const { return m_weapon; }
     sf::FloatRect getBounds() const { return m_bodySprite.getGlobalBounds(); }

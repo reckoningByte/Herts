@@ -7,6 +7,8 @@
 #include <string>
 #include "bot.h"
 #include "chest_screen.h"
+#include "fire_boss.h"
+#include "fire_ground.h"
 #include "garage_screen.h"
 #include "level_map.h"
 #include "loadout.h"
@@ -15,6 +17,7 @@
 #include "pause_menu.h"
 #include "progress.h"
 #include "resources.h"
+#include "result_panel.h"
 #include "round_intro.h"
 #include "setup_menu.h"
 #include "tank.h"
@@ -71,11 +74,10 @@ private:
     // Елементи екрана бою
     RoundIntro m_intro;                 // заставка перед раундом
     PauseMenu m_pauseMenu;
-    Button m_menuButton;                // з'являється після матчу на місці кнопки паузи
-    Button m_nextButton;                // наступний раунд, новий матч або назад на мапу
+    ResultPanel m_resultPanel;          // велика табличка після кінця матчу
+    Button m_nextButton;                // наступний раунд
     sf::Text m_scoreText;
     sf::Text m_winText;
-    sf::Text m_rewardText;              // скільки монет дала перемога
     sf::Sound m_roundEndSound;
     sf::Sound m_matchWinSound;
 
@@ -87,6 +89,8 @@ private:
     Tank m_player2;
     Bot m_bot;                          // керує другим танком у режимі CAMPAIGN
     BattleMap m_map;
+    FireGround m_fireGround;            // лава, решітки й вогонь на підлозі
+    FireBoss m_fireBoss;                // особливі вміння боса ливарні
     sf::FloatRect m_field;              // видима частина світу, вона ж поле бою
 
     // Події
@@ -108,7 +112,8 @@ private:
     void updateScoreText();
     void openMap();
     void exitBattle();
-    void giveReward();
+    void showResult();
+    std::string giveReward();
     bool isLevelWon() const;
     void updateBattle();
     void checkWinner();
@@ -116,8 +121,11 @@ private:
     void updateNextRound();
     void updateNextButton();
     void pressNextButton();
+    void pressResultButton(ResultButton button);
+    void updateFire();
     std::string getPlayerName(int player) const;
     bool isBossFight() const;
+    bool isFireBossFight() const;
     void handleArcHits(Tank& shooter, Tank& target);
     void handleBulletHits(Tank& shooter, Tank& target);
 

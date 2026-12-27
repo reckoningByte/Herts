@@ -43,6 +43,12 @@ public:
     sf::Texture lock;
     sf::Texture glow;
     sf::Texture coin;
+
+    // Ливарня
+    sf::Texture lava;                   // повторюється без шва
+    sf::Texture vent;
+    sf::Texture fireBossPlate;
+
     sf::Texture chestBody;
     sf::Texture chestLid;
 

@@ -28,6 +28,9 @@
     <ClCompile Include="pause_menu.cpp" />
     <ClCompile Include="chest_screen.cpp" />
     <ClCompile Include="garage_screen.cpp" />
+    <ClCompile Include="fire_ground.cpp" />
+    <ClCompile Include="fire_boss.cpp" />
+    <ClCompile Include="result_panel.cpp" />
     <ClCompile Include="tank_picture.cpp" />
     <ClCompile Include="mouse_control.cpp" />
     <ClCompile Include="level_map.cpp" />
@@ -54,6 +57,9 @@
     <ClInclude Include="pause_menu.h" />
     <ClInclude Include="chest_screen.h" />
     <ClInclude Include="garage_screen.h" />
+    <ClInclude Include="fire_ground.h" />
+    <ClInclude Include="fire_boss.h" />
+    <ClInclude Include="result_panel.h" />
     <ClInclude Include="tank_picture.h" />
     <ClInclude Include="mouse_control.h" />
     <ClInclude Include="level_map.h" />

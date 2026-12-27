@@ -51,11 +51,19 @@ std::vector<std::string> getWeaponDescription(WeaponType type, std::size_t versi
         if (version == EMP) return { "Hit with both bullets:", "enemy is slow, no nitro" };
         return { "Two bullets at once" };
     case WeaponType::FLAMETHROWER:
-        if (version == RED_HOT) return { "Long flame. Keeps its", "heat between attacks" };
-        if (version == AFTERBURN) return { "Long flame. The enemy", "keeps burning after it" };
-        return { "Burns at close range" };
+        if (version == RED_HOT) return { "Keeps its heat", "between attacks" };
+        if (version == AFTERBURN) return { "The enemy keeps", "burning after the flame" };
+        return { "The longer it burns,", "the more it hurts" };
     case WeaponType::LASER:
         return { "Charge it up, then hit", "for 100 damage" };
     }
     return {};
+}
+
+std::string getFullWeaponName(WeaponType type, std::size_t version) {
+    if (version == STANDARD) return getWeaponName(type);
+
+    const auto& versions = getWeaponVersions(type);
+    std::string versionName = version < versions.size() ? versions[version] : "Inferno";     // дуло боса
+    return versionName + " " + getWeaponName(type);
 }

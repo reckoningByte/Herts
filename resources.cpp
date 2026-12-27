@@ -47,12 +47,16 @@ Resources::Resources() {
     loadTexture(lock, "map_lock.png");
     loadTexture(glow, "map_glow.png");
     loadTexture(coin, "coin.png");
+    loadTexture(lava, "lava.png");
+    lava.setRepeated(true);
+    loadTexture(vent, "vent.png");
+    loadTexture(fireBossPlate, "boss_fire.png");
     loadTexture(chestBody, "chest_body.png");
     loadTexture(chestLid, "chest_lid.png");
 
     // Картинки мапи малюються зменшеними й повернутими, згладжування прибирає сходинки
     for (sf::Texture* texture : { &linkFront, &linkSide, &gear, &levelPlate, &bossPlate, &lock, &glow,
-        &coin, &chestBody, &chestLid }) {
+        &coin, &chestBody, &chestLid, &vent, &fireBossPlate }) {
         texture->setSmooth(true);
     }
 

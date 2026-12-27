@@ -68,8 +68,7 @@ namespace {
     const float LASER_STEP = 5.0f;              // крок перевірки вздовж променя
 
     // Вогнемет
-    const float FLAME_LENGTH = 50.0f;           // довжина струменя від дула до краю ворожого танка
-    const float LONG_FLAME_LENGTH = 140.0f;     // у Red Hot і Afterburn
+    const float FLAME_LENGTH = 140.0f;          // довжина струменя від дула до краю ворожого танка
     const float FLAME_SPREAD = 0.2f;            // на стільки радіан струмінь розходиться в кожен бік
     const float FLAME_SMOKE_START = 0.85f;      // на цій частці життя частинка струменя стає димом
     const float FLAME_RADIUS = 5.0f;            // найменший радіус частинки
@@ -255,7 +254,8 @@ void Tank::reset(sf::Vector2f startPosition) {
     m_turretSprite.setRotation(sf::degrees(180.0f));
 
     // Білий колір означає "без відтінку": прибираємо кіптяву з минулого раунду
-    m_bodySprite.setColor(sf::Color::White);
+    m_bodySprite.setColor(m_traits.tint);
+    m_speedBoost = 1.0f;
     m_turretSprite.setColor(sf::Color::White);
     m_nitroBarFill.setFillColor(NITRO_COLOR);
 
@@ -273,9 +273,11 @@ void Tank::place(sf::Vector2f position, sf::Angle bodyRotation, sf::Angle turret
     setBarFill(m_nitroBarFill, NITRO_BAR_SIZE, m_nitro / m_hull.maxNitro);
 }
 
-void Tank::setLoadout(const Loadout& loadout, float healthFactor) {
+void Tank::setLoadout(const Loadout& loadout, const TankTraits& traits) {
+    m_traits = traits;
     m_hull = getHullStats(loadout.hull);
-    m_hull.maxHp *= healthFactor;
+    m_hull.maxHp *= traits.health;
+    m_hull.speed *= traits.speed;
     setBodyTexture(m_resources.getBody(loadout.hull, loadout.skin));
     m_version = loadout.version;
     setWeapon(loadout.weapon);
@@ -328,11 +330,7 @@ float Tank::getTurretSize() const {
 
 // Від центру танка: довжина ствола і довжина вогню
 float Tank::getFlameReach() const {
-    return 45.0f * getTurretSize() + getFlameLength() + 30.0f;    // 30 - від краю ворога до його центру
-}
-
-float Tank::getFlameLength() const {
-    return m_version == STANDARD ? FLAME_LENGTH : LONG_FLAME_LENGTH;
+    return 45.0f * getTurretSize() + FLAME_LENGTH + 30.0f;    // 30 - від краю ворога до його центру
 }
 
 sf::Vector2f Tank::getBodySize() const {
@@ -453,7 +451,8 @@ float Tank::updateNitro() {
 }
 
 float Tank::getSpeed() const {
-    return m_empTimer > 0.0f ? m_hull.speed * EMP_SPEED_FACTOR : m_hull.speed;
+    float speed = m_hull.speed * m_speedBoost;
+    return m_empTimer > 0.0f ? speed * EMP_SPEED_FACTOR : speed;
 }
 
 // Викликати після руху: нітро витрачається, лише якщо танк справді зрушив з місця.
@@ -974,19 +973,19 @@ bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
 void Tank::updateFlamePower(bool isBurning) {
     if (isBurning) {
         m_flamePower += FRAME_TIME;
-        m_flameHoldTimer = (m_version == RED_HOT) ? RED_HOT_HOLD_TIME : HOLD_TIME;
+        m_flameHoldTimer = keepsHeat() ? RED_HOT_HOLD_TIME : HOLD_TIME;
     }
     else if (m_flameHoldTimer > 0.0f) {
         m_flameHoldTimer -= FRAME_TIME;
     }
-    else if (m_version != RED_HOT) {
+    else if (!keepsHeat()) {
         m_flamePower = 0.0f;
     }
     else {
         m_flamePower = std::max(m_flamePower - POWER_COOLING * FRAME_TIME, 0.0f);
     }
 
-    if (m_version == RED_HOT) {
+    if (keepsHeat()) {
         // Що гарячіше дуло, то воно червоніше
         float part = std::min(m_flamePower / FULL_POWER, 1.0f);
         m_turretSprite.setColor(mixColors(sf::Color::White, sf::Color(255, 60, 30), part));
@@ -994,9 +993,7 @@ void Tank::updateFlamePower(bool isBurning) {
 }
 
 void Tank::emitFlames(sf::Vector2f nozzle, float angleRad) {
-    // Довшому струменю треба більше частинок, щоб він не став рідким
-    float length = getFlameLength();
-    int count = static_cast<int>(5.0f * length / FLAME_LENGTH);
+    const int count = 14;               // частинок за кадр
 
     // Швидкість, з якою частинка, поки ще горить, пролетить рівно довжину струменя.
     // Радіус віднімаємо, бо вогонь закінчується краєм частинки, а не її центром
@@ -1005,7 +1002,7 @@ void Tank::emitFlames(sf::Vector2f nozzle, float angleRad) {
         float spread = randomFloat(-FLAME_SPREAD, FLAME_SPREAD);
 
         FlameParticle flame;
-        float maxSpeed = (length - FLAME_RADIUS) / (flame.maxLifetime * FLAME_SMOKE_START);
+        float maxSpeed = (FLAME_LENGTH - FLAME_RADIUS) / (flame.maxLifetime * FLAME_SMOKE_START);
         float speed = randomFloat(0.5f, 1.1f) * maxSpeed;      // найшвидші трохи заходять на танк
         flame.stopsAtWalls = true;
         flame.position = nozzle;
@@ -1031,7 +1028,7 @@ bool Tank::flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect targe
         float rayAngle = angleRad + FLAME_SPREAD * static_cast<float>(i) / static_cast<float>(raysPerSide);
         sf::Vector2f direction(std::sin(rayAngle), -std::cos(rayAngle));
 
-        for (float distance = 0.0f; distance <= getFlameLength() - FLAME_RADIUS; distance += step) {
+        for (float distance = 0.0f; distance <= FLAME_LENGTH - FLAME_RADIUS; distance += step) {
             sf::Vector2f point = nozzle + direction * distance;
             if (target.contains(point)) return true;
             if (isInsideObstacle(point, obstacles)) break;      // далі цей промінь не йде
@@ -1047,7 +1044,7 @@ bool Tank::burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzl
     if (!flameReaches(nozzle, angleRad, enemy.getBounds(), obstacles)) return false;
 
     enemy.takeDamage(FLAME_DAMAGE + m_flamePower * FLAME_DAMAGE_GROWTH);
-    if (m_version == AFTERBURN) {
+    if (ignitesEnemy()) {
         float part = std::min(m_flamePower / FULL_IGNITE_TIME, 1.0f);
         enemy.ignite(MIN_BURN_TIME + (MAX_BURN_TIME - MIN_BURN_TIME) * part);
     }
@@ -1101,7 +1098,7 @@ void Tank::hitByEmp(int pairId) {
 
     // Поки дія триває, нове влучання її не продовжує, інакше з-під EMP було б не вибратися
     if (m_empTimer > 0.0f) return;
-    m_empTimer = EMP_TIME;
+    m_empTimer = EMP_TIME * m_traits.empTime;
     m_turnOffSound.play();
     createSparks(getPosition(), sf::Color(130, 210, 255), 30);
 }
