@@ -60,11 +60,45 @@ void Bullet::updateBlinking() {
 void Bullet::draw(sf::RenderWindow& window) const {
     if (!m_alive) return;
 
+    if (m_isBolt) {
+        drawBolt(window);
+        return;
+    }
+
     // Світіння під кулею, щоб дві сусідні кулі було видно окремо
     if (m_electricity > 0.0f) {
         drawElectricity(window);
     }
     window.draw(m_sprite);
+}
+
+// Голка з трьох шарів: широке червоне світіння, яскравіша середина і біла серцевина.
+// Спереду вістря, а ззаду довгий хвіст, що тане
+void Bullet::drawBolt(sf::RenderWindow& window) const {
+    struct Layer {
+        float width;
+        float tail;
+        sf::Color color;
+    };
+    const Layer layers[] = {
+        { 13.0f, 95.0f, sf::Color(255, 25, 25, 130) },
+        { 7.0f, 85.0f, sf::Color(255, 80, 60, 230) },
+        { 3.5f, 75.0f, sf::Color(255, 250, 245) }
+    };
+
+    sf::Vector2f side = m_direction.perpendicular();
+    for (const auto& layer : layers) {
+        sf::Color transparent = layer.color;
+        transparent.a = 0;
+
+        // Чотирикутник: кінчик хвоста, дві бокові точки і вістря. TriangleStrip ділить його на два трикутники
+        sf::VertexArray shape(sf::PrimitiveType::TriangleStrip, 4);
+        shape[0] = sf::Vertex{ getPosition() - m_direction * layer.tail, transparent };
+        shape[1] = sf::Vertex{ getPosition() + side * (layer.width / 2.0f), layer.color };
+        shape[2] = sf::Vertex{ getPosition() - side * (layer.width / 2.0f), layer.color };
+        shape[3] = sf::Vertex{ getPosition() + m_direction * (6.0f + layer.width), layer.color };
+        window.draw(shape, sf::BlendAdd);
+    }
 }
 
 // Невелике світіння, що пульсує, і кілька коротких розрядів навколо кулі.

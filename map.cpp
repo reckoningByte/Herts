@@ -1,11 +1,14 @@
 #include "map.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace {
     // Порядок такий самий, як у MapType
     const std::vector<std::string> MAP_NAMES = {
         "Cross", "Bunkers", "Pillars", "Zigzag", "Fortress", "Arena", "Forest",
-        "Canals", "Geysers", "Crucible", "Bridges", "Kiln", "Inferno", "Random"
+        "Canals", "Geysers", "Crucible", "Bridges", "Kiln", "Inferno",
+        "Substation", "Relays", "Generators", "Switchyard", "Turbines", "Overload", "Random"
     };
 
     sf::RectangleShape createBlock(sf::Vector2f size, sf::Vector2f position, sf::Color color) {
@@ -104,7 +107,7 @@ namespace {
     {
         BattleMap map;
         map.isSteel = true;
-        map.isFire = true;
+        map.theme = Theme::FIRE;
         for (const auto& block : blocks) {
             map.obstacles.push_back(createBlock(block.size, block.position, sf::Color(92, 80, 78)));
         }
@@ -162,7 +165,7 @@ namespace {
         return createFireMap(
             {
                 { { 250.0f, 284.0f }, { 90.0f, 32.0f } }, { { 460.0f, 284.0f }, { 90.0f, 32.0f } },
-                { { 385.0f, 90.0f }, { 30.0f, 62.0f } }, { { 385.0f, 448.0f }, { 30.0f, 62.0f } },
+                { { 330.0f, 110.0f }, { 140.0f, 30.0f } }, { { 330.0f, 460.0f }, { 140.0f, 30.0f } },
                 { { 170.0f, 90.0f }, { 90.0f, 28.0f } }, { { 540.0f, 482.0f }, { 90.0f, 28.0f } }
             },
             {
@@ -199,6 +202,120 @@ namespace {
                 { { 130.0f, 428.0f }, { 150.0f, 52.0f } }, { { 520.0f, 428.0f }, { 150.0f, 52.0f } }
             },
             { { { 400.0f, 175.0f }, 0.0f }, { { 400.0f, 425.0f }, 2.2f } });
+    }
+
+    // --- ЕЛЕКТРИЧНІ КАРТИ (третій розділ) ---
+    // Паркани то перекривають дорогу і кулі, то вимикаються. Плити на головних дорогах сповільнюють
+
+    ShockPlate createPlate(sf::Vector2f center, float delay, float size = 90.0f) {
+        return { { center - sf::Vector2f(size, size) / 2.0f, { size, size } }, delay };
+    }
+
+    BattleMap createElectricMap(const std::vector<Block>& blocks, const std::vector<Fence>& fences,
+        const std::vector<ShockPlate>& plates)
+    {
+        BattleMap map;
+        map.isSteel = true;
+        map.theme = Theme::ELECTRIC;
+        for (const auto& block : blocks) {
+            map.obstacles.push_back(createBlock(block.size, block.position, sf::Color(76, 90, 106)));
+        }
+        map.fences = fences;
+        map.plates = plates;
+        return map;
+    }
+
+    // Стіна з двох парканів посередині. Вмикаються по черзі, тож один проїзд завжди вільний
+    BattleMap createSubstationMap() {
+        return createElectricMap(
+            {
+                { { 372.0f, 258.0f }, { 56.0f, 84.0f } },
+                { { 200.0f, 140.0f }, { 110.0f, 30.0f } }, { { 490.0f, 430.0f }, { 110.0f, 30.0f } },
+                { { 180.0f, 330.0f }, { 30.0f, 120.0f } }, { { 590.0f, 150.0f }, { 30.0f, 120.0f } }
+            },
+            {
+                { { 400.0f, 40.0f }, { 400.0f, 250.0f }, 0.0f },
+                { { 400.0f, 350.0f }, { 400.0f, 560.0f }, 2.7f }
+            },
+            {});
+    }
+
+    // Плити на всіх перехрестях
+    BattleMap createRelaysMap() {
+        return createElectricMap(
+            {
+                { { 378.0f, 100.0f }, { 44.0f, 95.0f } }, { { 378.0f, 405.0f }, { 44.0f, 95.0f } },
+                { { 190.0f, 282.0f }, { 100.0f, 36.0f } }, { { 510.0f, 282.0f }, { 100.0f, 36.0f } },
+                { { 60.0f, 140.0f }, { 30.0f, 110.0f } }, { { 710.0f, 350.0f }, { 30.0f, 110.0f } }
+            },
+            {},
+            {
+                createPlate({ 400.0f, 300.0f }, 0.0f),
+                createPlate({ 265.0f, 175.0f }, 1.7f), createPlate({ 535.0f, 425.0f }, 1.7f),
+                createPlate({ 265.0f, 425.0f }, 3.3f), createPlate({ 535.0f, 175.0f }, 3.3f)
+            });
+    }
+
+    // Чотири генератори, між ними паркани, а в центрі плита
+    BattleMap createGeneratorsMap() {
+        const sf::Vector2f size(72.0f, 72.0f);
+        return createElectricMap(
+            {
+                { { 220.0f, 135.0f }, size }, { { 508.0f, 135.0f }, size },
+                { { 220.0f, 393.0f }, size }, { { 508.0f, 393.0f }, size },
+                { { 60.0f, 240.0f }, { 28.0f, 120.0f } }, { { 712.0f, 240.0f }, { 28.0f, 120.0f } }
+            },
+            {
+                { { 300.0f, 171.0f }, { 500.0f, 171.0f }, 0.0f }, { { 300.0f, 429.0f }, { 500.0f, 429.0f }, 0.0f },
+                { { 256.0f, 215.0f }, { 256.0f, 385.0f }, 2.7f }, { { 544.0f, 215.0f }, { 544.0f, 385.0f }, 2.7f }
+            },
+            { createPlate({ 400.0f, 300.0f }, 1.0f, 104.0f) });
+    }
+
+    // Два довгі паркани сходинками
+    BattleMap createSwitchyardMap() {
+        return createElectricMap(
+            {
+                { { 250.0f, 310.0f }, { 34.0f, 150.0f } }, { { 516.0f, 140.0f }, { 34.0f, 150.0f } },
+                { { 340.0f, 284.0f }, { 120.0f, 32.0f } },
+                { { 90.0f, 130.0f }, { 100.0f, 30.0f } }, { { 610.0f, 440.0f }, { 100.0f, 30.0f } }
+            },
+            {
+                { { 267.0f, 60.0f }, { 267.0f, 295.0f }, 0.0f }, { { 533.0f, 305.0f }, { 533.0f, 540.0f }, 2.7f }
+            },
+            {
+                createPlate({ 400.0f, 170.0f }, 0.0f), createPlate({ 400.0f, 430.0f }, 2.5f),
+                createPlate({ 140.0f, 300.0f }, 1.2f), createPlate({ 660.0f, 300.0f }, 1.2f)
+            });
+    }
+
+    // Довгі турбіни, а між ними коридор із парканом
+    BattleMap createTurbinesMap() {
+        return createElectricMap(
+            {
+                { { 190.0f, 135.0f }, { 190.0f, 38.0f } }, { { 420.0f, 427.0f }, { 190.0f, 38.0f } },
+                { { 130.0f, 290.0f }, { 34.0f, 120.0f } }, { { 636.0f, 190.0f }, { 34.0f, 120.0f } }
+            },
+            {
+                { { 400.0f, 185.0f }, { 400.0f, 415.0f }, 0.0f },
+                { { 500.0f, 30.0f }, { 500.0f, 170.0f }, 2.7f }, { { 300.0f, 430.0f }, { 300.0f, 570.0f }, 2.7f }
+            },
+            { createPlate({ 270.0f, 300.0f }, 0.8f, 100.0f), createPlate({ 530.0f, 300.0f }, 3.3f, 100.0f) });
+    }
+
+    // Арена боса. Плит лише три: на них він заряджається, а гравець може їх стерегти
+    BattleMap createOverloadMap() {
+        return createElectricMap(
+            {
+                { { 270.0f, 110.0f }, { 140.0f, 30.0f } }, { { 390.0f, 460.0f }, { 140.0f, 30.0f } },
+                { { 140.0f, 215.0f }, { 30.0f, 130.0f } }, { { 630.0f, 255.0f }, { 30.0f, 130.0f } },
+                { { 300.0f, 205.0f }, { 30.0f, 120.0f } }, { { 470.0f, 275.0f }, { 30.0f, 120.0f } }
+            },
+            {},
+            {
+                createPlate({ 400.0f, 300.0f }, 0.0f, 116.0f),
+                createPlate({ 250.0f, 420.0f }, 2.5f, 110.0f), createPlate({ 550.0f, 180.0f }, 2.5f, 110.0f)
+            });
     }
 
     // Руїни і кущі. Карта симетрична відносно центру (400, 300), тому сторони рівні
@@ -250,6 +367,41 @@ bool BattleMap::isHot(sf::Vector2f point) const {
     return false;
 }
 
+bool BattleMap::willShock(const sf::FloatRect& body, float seconds) const {
+    // Паркан ранить, якщо торкнутися його корпусом, а плита - лише коли на ній центр танка
+    bool isFenceHit = std::any_of(fences.begin(), fences.end(), [&](const Fence& fence) {
+        return fence.timer.isLiveAfter(seconds) && fence.getBounds().findIntersection(body).has_value();
+    });
+    return isFenceHit || std::any_of(plates.begin(), plates.end(), [&](const ShockPlate& plate) {
+        return plate.timer.isLiveAfter(seconds) && plate.area.contains(body.getCenter());
+    });
+}
+
+sf::FloatRect Fence::getBounds() const {
+    const float width = 8.0f;
+    sf::Vector2f corner(std::min(start.x, end.x), std::min(start.y, end.y));
+    sf::Vector2f size(std::abs(end.x - start.x), std::abs(end.y - start.y));
+    return { corner - sf::Vector2f(width, width) / 2.0f, size + sf::Vector2f(width, width) };
+}
+
+bool BattleMap::isInLiveFence(sf::Vector2f point) const {
+    return std::any_of(fences.begin(), fences.end(), [&](const Fence& fence) {
+        return fence.state == ElectricState::ON && fence.getBounds().contains(point);
+    });
+}
+
+bool BattleMap::isOnLivePlate(sf::Vector2f point) const {
+    return std::any_of(plates.begin(), plates.end(), [&](const ShockPlate& plate) {
+        return plate.state == ElectricState::ON && plate.area.contains(point);
+    });
+}
+
+std::size_t BattleMap::countLive() const {
+    auto isLive = [](const auto& item) { return item.state == ElectricState::ON; };
+    return static_cast<std::size_t>(std::count_if(fences.begin(), fences.end(), isLive)
+        + std::count_if(plates.begin(), plates.end(), isLive));
+}
+
 std::string getMapName(MapType type) {
     return MAP_NAMES[static_cast<std::size_t>(type)];
 }
@@ -273,6 +425,12 @@ BattleMap createMap(MapType type) {
     case MapType::BRIDGES: return createBridgesMap();
     case MapType::KILN: return createKilnMap();
     case MapType::INFERNO_ARENA: return createInfernoMap();
+    case MapType::SUBSTATION: return createSubstationMap();
+    case MapType::RELAYS: return createRelaysMap();
+    case MapType::GENERATORS: return createGeneratorsMap();
+    case MapType::SWITCHYARD: return createSwitchyardMap();
+    case MapType::TURBINES: return createTurbinesMap();
+    case MapType::OVERLOAD: return createOverloadMap();
     default: return createCrossMap();
     }
 }

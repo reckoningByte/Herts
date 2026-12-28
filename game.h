@@ -7,6 +7,8 @@
 #include <string>
 #include "bot.h"
 #include "chest_screen.h"
+#include "electric_boss.h"
+#include "electric_ground.h"
 #include "fire_boss.h"
 #include "fire_ground.h"
 #include "garage_screen.h"
@@ -69,7 +71,7 @@ private:
 
     // Що вибрали гравці
     Loadout m_loadout1;
-    Loadout m_loadout2{ WeaponType::CLASSIC, HullType::MEDIUM, GREEN_SKIN };    // щоб гравці відрізнялися
+    Loadout m_loadout2{ WeaponType::CLASSIC, HullType::MEDIUM, RED_SKIN };    // щоб гравці відрізнялися
 
     // Елементи екрана бою
     RoundIntro m_intro;                 // заставка перед раундом
@@ -91,6 +93,8 @@ private:
     BattleMap m_map;
     FireGround m_fireGround;            // лава, решітки й вогонь на підлозі
     FireBoss m_fireBoss;                // особливі вміння боса ливарні
+    ElectricGround m_electricGround;    // паркани й плити під струмом
+    ElectricBoss m_electricBoss;        // заряд боса електростанції
     sf::FloatRect m_field;              // видима частина світу, вона ж поле бою
 
     // Події
@@ -122,10 +126,10 @@ private:
     void updateNextButton();
     void pressNextButton();
     void pressResultButton(ResultButton button);
-    void updateFire();
+    void updateHazards();
     std::string getPlayerName(int player) const;
     bool isBossFight() const;
-    bool isFireBossFight() const;
+    bool isBossFight(Theme theme) const;
     void handleArcHits(Tank& shooter, Tank& target);
     void handleBulletHits(Tank& shooter, Tank& target);
 

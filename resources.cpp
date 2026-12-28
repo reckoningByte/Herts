@@ -25,7 +25,7 @@ Resources::Resources() {
 
     // Щоб додати новий скін, достатньо дописати рядок сюди
     addSkin(sf::Color(200, 200, 200), "tank_turbo.png", "tank_body.png", "tank_heavy.png");
-    addSkin(sf::Color(10, 60, 25), "tank_turbo2.png", "tank_body2.png", "tank_heavy2.png");
+    addSkin(sf::Color(134, 50, 50), "tank_turbo2.png", "tank_body2.png", "tank_heavy2.png");     // темно-червоний
 
     addSkin(sf::Color(82, 106, 126), "tank_turbo3.png", "tank_body3.png", "tank_heavy3.png");    // сталево-синій
 
@@ -33,6 +33,8 @@ Resources::Resources() {
     loadTexture(doubleTurret, "dulo1.png");
     loadTexture(flameTurret, "flamethrower_turret.png");
     loadTexture(laserTurret, "laser_turret.png");
+    loadTexture(armor, "tank_armor.png");
+    armor.setSmooth(true);
     loadTexture(bush, "bush.png");
     loadTexture(bullet, "bullet.png");
     loadTexture(doubleBullet, "bullet2.png");
@@ -44,6 +46,8 @@ Resources::Resources() {
     loadTexture(gear, "map_gear.png");
     loadTexture(levelPlate, "map_node.png");
     loadTexture(bossPlate, "map_boss.png");
+    loadTexture(brokenBossPlate, "map_boss_broken.png");
+    loadTexture(mapArrow, "map_arrow.png");
     loadTexture(lock, "map_lock.png");
     loadTexture(glow, "map_glow.png");
     loadTexture(coin, "coin.png");
@@ -51,12 +55,18 @@ Resources::Resources() {
     lava.setRepeated(true);
     loadTexture(vent, "vent.png");
     loadTexture(fireBossPlate, "boss_fire.png");
+    loadTexture(brokenFireBossPlate, "boss_fire_broken.png");
+    loadTexture(shockPlate, "shock_plate.png");
+    loadTexture(electricBossPlate, "boss_electric.png");
+    loadTexture(brokenElectricBossPlate, "boss_electric_broken.png");
     loadTexture(chestBody, "chest_body.png");
     loadTexture(chestLid, "chest_lid.png");
 
     // Картинки мапи малюються зменшеними й повернутими, згладжування прибирає сходинки
     for (sf::Texture* texture : { &linkFront, &linkSide, &gear, &levelPlate, &bossPlate, &lock, &glow,
-        &coin, &chestBody, &chestLid, &vent, &fireBossPlate }) {
+        &coin, &chestBody, &chestLid, &vent, &fireBossPlate,
+        &brokenBossPlate, &brokenFireBossPlate, &mapArrow,
+        &shockPlate, &electricBossPlate, &brokenElectricBossPlate }) {
         texture->setSmooth(true);
     }
 
@@ -71,6 +81,7 @@ Resources::Resources() {
     loadSound(flameStart, "flamethrower_start.wav");
     loadSound(flameLoop, "flamethrower_loop.wav");
     loadSound(flameStop, "flamethrower_stop.wav");
+    loadSound(zap, "zap.wav");
     loadSound(roundEnd, "round_end.wav");
     loadSound(matchWin, "match_win.wav");
     loadSound(chestOpen, "chest_open.wav");

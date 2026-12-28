@@ -1,4 +1,5 @@
 #include "bot.h"
+#include "config.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -15,15 +16,39 @@ namespace {
     const float NITRO_RESERVE = 45.0f;      // скільки нітро береже для ухилення
 
     const float SIGHT_IN_BUSH = 130.0f;     // з такої відстані бот бачить танк навіть у кущі
+    const float AUTO_RESUME_HEAT = 0.35f;   // автомат знову стріляє, коли дуло охололо до цієї частки
     const int BLIND_FIRE_TIME = 90;         // стільки кадрів стріляє туди, де ворог щойно зник
 
     const float CELL_SIZE = 20.0f;          // розмір клітинки карти відстаней
     const float BULLET_HALF_SIZE = 8.0f;
 
+    // Струм на електростанції
+    const int ELECTRIC_STEP = 4;            // перевіряємо кожен четвертий кадр прорахунку
+    const float ELECTRIC_MARGIN = 8.0f;     // запас навколо корпусу
+    const float FENCE_CLEARANCE = 50.0f;    // на стільки центр танка має від'їхати від лінії паркана
+    const float ELECTRIC_PENALTY = 70.0f;   // за кожну таку перевірку під струмом
+
     // Ривок
-    const float DASH_NITRO = 55.0f;         // з меншим запасом нітро чекає в укритті
-    const float DASH_DISTANCE = 230.0f;     // стільки проїде на нітро, поки ворог наводиться
-    const int MAX_WAIT = 150;               // найдовше чекає 2.5 секунди, потім кидається однаково
+    // Поведінка під обстрілом
+    const float STANDING_DISTANCE = 18.0f;  // менший шлях за прорахунок - це стояти на місці
+    const float HEAVY_DAMAGE = 45.0f;       // такої кулі бояться понад усе
+    const float DASH_CAUTION = 5.0f;        // чим більше, тим сильніше вогнеметник петляє під кулями
+    const float REFILL_PART = 0.35f;        // з таким запасом палива вже можна в бій
+    const float REVERSE_PENALTY = 30.0f;
+    const float PRESSURE_FADE = 0.3f;       // за кадр: втрачені 20 здоров'я забуваються за секунду
+    const float PRESSURE_LIMIT = 15.0f;
+    const int RETREAT_TIME = 100;           // кадрів тікає за стіну
+    const int COVER_WAIT = 90;              // найдовше стільки кадрів чекає в укритті слушної миті
+    const float SEARCH_RANGE = 700.0f;      // далі місця не шукає
+    const float SEARCH_STEP = 25.0f;
+    const float HIDDEN_SIDE = 36.0f;        // половина ширини танка: борти теж мають бути за стіною
+    const float SHOT_SIDE = 12.0f;
+    const float ARRIVE_RADIUS = 14.0f;      // в укритті ставати треба точніше, ніж на плиту
+    const float CHASE_DISTANCE = 150.0f;    // так близько під'їжджає до сповільненого ворога
+    const float GOAL_RADIUS = 30.0f;        // так близько до цілі бот уже зупиняється
+    const float DASH_NITRO = 40.0f;         // з меншим запасом нітро чекає в укритті
+    const float DASH_DISTANCE = 330.0f;     // з такої відстані вже кидається
+    const int MAX_WAIT = 60;                // найдовше чекає близько секунди, потім кидається однаково
     const int STUCK_CHECK = 60;             // раз на скільки кадрів перевіряє, чи не застряг
     const int ESCAPE_TIME = 35;             // скільки кадрів вибирається
     const float SIDE_CHECK = 20.0f;         // чи видно борти танка, а не лише його центр
@@ -97,7 +122,7 @@ sf::Vector2f DistanceMap::cellCenter(int index) const {
 // Алгоритм Дейкстри: починаємо від ворога і розходимося полем на сусідні клітинки,
 // щоразу беручи найближчу з ще не оброблених
 void DistanceMap::build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field, float tankRadius,
-    const BattleMap* hotMap, bool hidesFromTarget)
+    const BattleMap* hotMap, std::optional<sf::Vector2f> threat)
 {
     m_origin = field.position;
     m_columns = static_cast<int>(std::ceil(field.size.x / CELL_SIZE));
@@ -110,10 +135,17 @@ void DistanceMap::build(sf::Vector2f target, const Obstacles& obstacles, const s
     for (std::size_t i = 0; i < count; ++i) {
         sf::Vector2f center = cellCenter(static_cast<int>(i));
         if (hotMap && hotMap->isHot(center)) costs[i] = 5.0f;
-        if (hidesFromTarget) {
+        if (hotMap) {
+            // Дорога довша за секунду, тому шлях оминає все, що ввімкнеться найближчим часом
+            sf::FloatRect tankBox = expand({ center, { 0.0f, 0.0f } }, tankRadius);
+            for (float seconds : { 0.0f, 0.5f, 1.0f, 1.5f }) {
+                if (hotMap->willShock(tankBox, seconds)) costs[i] = 9.0f;
+            }
+        }
+        if (threat) {
             // Відкрита клітинка втричі дорожча, тому довший шлях за стінами вигідніший
             bool isCovered = std::any_of(obstacles.begin(), obstacles.end(), [&](const sf::RectangleShape& block) {
-                return segmentHitsRect(target, center, block.getGlobalBounds());
+                return segmentHitsRect(*threat, center, block.getGlobalBounds());
             });
             if (!isCovered) costs[i] = 3.0f;
         }
@@ -203,17 +235,24 @@ TankInput Bot::decide(const Tank& me, const Tank& enemy, const BattleMap& map, c
     lookForEnemy();
     updateStrafe();
     updateMistakes();
-    if (m_skill.rushes) updateDash();
+    updatePressure();
+    if (m_skill.rushes && !m_isRefilling) updateDash();
+    if (m_skill.usesCover) updateCover();
 
     if (m_frame % MAP_INTERVAL == 0) {
-        m_distanceMap.build(m_enemyPosition, map.obstacles, field, me.getBodySize().length() / 2.0f + 1.0f,
-            me.isFireproof() ? nullptr : &map, m_skill.rushes && !m_isDashing);
+        // Від чиїх очей ховати дорогу: коли підкрадається або коли бос тікає лікуватися
+        if (m_skill.usesCover || m_retreatFrames > 0) m_cover = findPlace(true);
+        if (m_skill.usesCover) m_firePoint = findPlace(false);
+        auto destination = getDestination();
+        bool isHiding = destination || (m_skill.rushes && !m_isDashing);
+        m_distanceMap.build(destination.value_or(m_enemyPosition), map.obstacles, field, me.getBodySize().length() / 2.0f + 1.0f,
+            me.isFireproof() ? nullptr : &map, isHiding ? std::optional(m_enemyPosition) : std::nullopt);
     }
     if (m_frame % m_skill.thinkInterval == 0) {
         findThreats();
         m_move = chooseMove();
     }
-    if (m_skill.rushes) checkIfStuck();
+    if (m_skill.rushes || getDestination()) checkIfStuck();
     if (m_escapeFrames > 0) {
         m_escapeFrames--;
         m_move = m_escapeMove;
@@ -227,9 +266,9 @@ TankInput Bot::decide(const Tank& me, const Tank& enemy, const BattleMap& map, c
     input.nitro = m_move.nitro;
 
     aim(input);
-    input.shoot = shouldShoot();
+    input.shoot = me.usesChargeShot() ? shouldHoldCharge() : shouldShoot();
     // Струмінь вогнемета не переривають: шкода росте, поки він безперервний
-    if (input.shoot && m_skill.shotPause > 0 && me.getWeapon() != WeaponType::FLAMETHROWER) {
+    if (input.shoot && m_skill.shotPause > 0 && me.getWeapon() != WeaponType::FLAMETHROWER && !me.usesChargeShot()) {
         m_shotPause = std::rand() % m_skill.shotPause;
     }
     return input;
@@ -299,7 +338,7 @@ void Bot::updateDash() {
 
     if (m_isDashing) {
         // Нітро скінчилося, а ворог далеко: ривок не вдався
-        if (m_me->getNitro() < 3.0f && distance > reach + 60.0f) {
+        if (m_me->getNitro() < 3.0f && distance > reach + 180.0f) {
             m_isDashing = false;
             m_waitFrames = 0;
         }
@@ -313,22 +352,103 @@ void Bot::updateDash() {
 
     if (distance < reach + 30.0f                        // ворог сам під'їхав
         || (isClose && hasNitro && isSafeMoment)
-        || m_waitFrames > MAX_WAIT + static_cast<int>(distance / 3.0f)) {
+        || m_waitFrames > MAX_WAIT + static_cast<int>(distance / 8.0f)) {
         m_isDashing = true;
     }
+}
+
+// Б'ється з-за стіни: сховався, перезарядився, дочекався слушної миті, визирнув, вистрілив - і назад
+void Bot::updateCover() {
+    bool isReady = m_me->isReadyToShoot() && m_shotPause <= 0;
+    bool wasPeeking = m_isPeeking;
+
+    if (m_isPeeking) {
+        // Сповільненого ворога добиваємо, не ховаючись
+        if (!isReady && !m_enemy->isShocked()) m_isPeeking = false;
+    }
+    else {
+        m_waitFrames++;
+        bool isSafeMoment = !m_enemy->isReadyToShoot() || m_enemy->isShocked();
+        if (isReady && (isSafeMoment || m_waitFrames > COVER_WAIT)) m_isPeeking = true;
+    }
+
+    if (m_isPeeking != wasPeeking) {
+        m_waitFrames = 0;
+        m_frame = 0;            // намір змінився: шлях треба порахувати відразу
+    }
+}
+
+bool Bot::isHidden(sf::Vector2f position) const {
+    sf::Vector2f line = position - m_enemyPosition;
+    if (line.length() < 1.0f) return false;
+    sf::Vector2f side = line.perpendicular().normalized() * HIDDEN_SIDE;
+    return !isPathClear(m_enemyPosition, position)
+        && !isPathClear(m_enemyPosition, position + side)
+        && !isPathClear(m_enemyPosition, position - side);
+}
+
+bool Bot::hasClearShot(sf::Vector2f position) const {
+    sf::Vector2f line = m_enemyPosition - position;
+    if (line.length() < 1.0f) return true;
+    sf::Vector2f side = line.perpendicular().normalized() * SHOT_SIDE;
+    return line.length() < preferredDistance() * 1.6f
+        && isPathClear(position + side, m_enemyPosition + side)
+        && isPathClear(position - side, m_enemyPosition - side);
+}
+
+// Найближче місце, де ворог не дістане (isCover) або звідки можна вистрілити.
+// Не надто далеко від ворога і не впритул до нього
+std::optional<sf::Vector2f> Bot::findPlace(bool isCover) const {
+    sf::Vector2f position = m_me->getPosition();
+    float radius = m_me->getBodySize().length() / 2.0f;
+
+    std::optional<sf::Vector2f> best;
+    float bestCost = SEARCH_RANGE;
+    for (float y = m_field.position.y + radius; y <= m_field.position.y + m_field.size.y - radius; y += SEARCH_STEP) {
+        for (float x = m_field.position.x + radius; x <= m_field.position.x + m_field.size.x - radius; x += SEARCH_STEP) {
+            sf::Vector2f point(x, y);
+            float cost = (point - position).length()
+                + std::abs((point - m_enemyPosition).length() - preferredDistance()) * 0.4f;
+            if (cost >= bestCost) continue;
+
+            bool isFree = std::none_of(m_map->obstacles.begin(), m_map->obstacles.end(), [&](const sf::RectangleShape& block) {
+                return expand(block.getGlobalBounds(), radius).contains(point);
+            });
+            if (isFree && (isCover ? isHidden(point) : hasClearShot(point))) {
+                best = point;
+                bestCost = cost;
+            }
+        }
+    }
+    return best;
+}
+
+// Куди їхати, не зважаючи на бій: наказ боса, укриття або місце для пострілу. nullopt - воюємо звідси
+std::optional<sf::Vector2f> Bot::getDestination() const {
+    if (m_goal) return m_goal;
+    if (m_retreatFrames > 0 && m_cover) return m_cover;
+    if (!m_skill.usesCover) return std::nullopt;
+    if (!m_isPeeking) return m_cover;
+    if (hasClearShot(m_me->getPosition())) return std::nullopt;
+    return m_firePoint;
 }
 
 // Кожен варіант руху бот прораховує як один тривалий рух, тому в тісному куті
 // жоден може не підійти. Тоді просто здає назад або вперед із поворотом у випадковий бік
 void Bot::checkIfStuck() {
-    if (m_frame % STUCK_CHECK != 0) return;
+    if (++m_stuckTimer < STUCK_CHECK) return;
+    m_stuckTimer = 0;
 
     sf::Vector2f position = m_me->getPosition();
     bool isStanding = (position - m_checkedPosition).length() < 8.0f;
     bool isEnemyFar = (m_enemyPosition - position).length() > m_me->getFlameReach();
     m_checkedPosition = position;
 
-    if (m_isDashing && isStanding && (isEnemyFar || !isExposed(position))) {
+    bool isDashStuck = m_isDashing && (isEnemyFar || !isExposed(position));
+    auto destination = getDestination();
+    bool isGoalFar = destination && (*destination - position).length() > GOAL_RADIUS * 1.5f;
+
+    if (isStanding && (isDashStuck || isGoalFar)) {
         m_escapeFrames = ESCAPE_TIME;
         m_escapeMove.drive = (std::rand() % 2 == 0) ? 1 : -1;
         m_escapeMove.turn = (std::rand() % 2 == 0) ? 1 : -1;
@@ -351,9 +471,22 @@ float Bot::rateSneaking(const Body& body, const Move& move) const {
     return rating;
 }
 
+// Танк із плитами тримається до ворога носом, коли той може стріляти
+float Bot::rateArmor(const Body& body) const {
+    if (!m_me->hasArmor() || !isExposed(body.position)) return 0.0f;
+
+    sf::Vector2f toEnemy = m_enemyPosition - body.position;
+    if (toEnemy.length() < 1.0f) return 0.0f;
+    return directionOf(body.rotation).dot(toEnemy.normalized()) * 45.0f;
+}
+
 // Людські помилки: похибка прицілу і запізніла реакція
 void Bot::updateMistakes() {
     if (m_shotPause > 0) m_shotPause--;
+
+    // Автомат стріляє довгими чергами. Без цього він біля межі перегріву видавав би по одній кулі
+    if (m_me->willOverheat()) m_isCoolingGun = true;
+    else if (m_me->getHeatPart() < AUTO_RESUME_HEAT) m_isCoolingGun = false;
 
     m_aimErrorTimer--;
     if (m_aimErrorTimer <= 0) {
@@ -381,7 +514,7 @@ void Bot::findThreats() {
     for (const auto& bullet : m_enemy->getBullets()) {
         if (!bullet.isAlive()) continue;
 
-        Threat threat{ bullet.getPosition(), bullet.getVelocity(), LOOK_AHEAD };
+        Threat threat{ bullet.getPosition(), bullet.getVelocity(), LOOK_AHEAD, bullet.getDamage() };
 
         // Кулю, що спершу вріжеться в стіну, далі стіни не боїмося
         for (int frame = 1; frame <= LOOK_AHEAD; ++frame) {
@@ -412,6 +545,8 @@ Bot::Move Bot::chooseMove() const {
 
                 // Невелика перевага поточному руху, щоб бот не смикався між двома однаковими варіантами
                 if (drive == m_move.drive && turn == m_move.turn) rating += 3.0f;
+                // Розвернути рух назад дорого: поки танк гальмує і рушає знову, він просто мішень
+                if (drive * m_move.drive < 0) rating -= REVERSE_PENALTY;
 
                 if (rating > bestRating) {
                     bestRating = rating;
@@ -431,6 +566,7 @@ float Bot::rateMove(const Move& move) const {
     for (int frame = 1; frame <= LOOK_AHEAD; ++frame) {
         simulateFrame(body, move);
         if (!m_me->isFireproof() && m_map->isHot(body.position)) rating -= 3.0f;
+        if (frame % ELECTRIC_STEP == 0) rating += rateElectricity(bodyBox(body.position, body.rotation), frame);
         if (m_threats.empty() || frame > m_skill.dodgeFrames) continue;
 
         // Чи влучить у нас якась куля в цьому майбутньому кадрі
@@ -441,16 +577,44 @@ float Bot::rateMove(const Move& move) const {
 
             if (box.contains(threat.position + threat.velocity * static_cast<float>(frame))) {
                 hasHit[i] = true;
-                rating -= 1000.0f;
+                rating -= hitPenalty(threat);
             }
         }
     }
 
-    return rating + ratePosition(body, move);
+    return rating + ratePosition(body, move) + rateArmor(body);
+}
+
+// Штраф за струм, під який танк потрапить через frame кадрів.
+// Бот знає, коли що вмикається, тому або встигає проїхати, або чекає збоку
+float Bot::rateElectricity(const sf::FloatRect& box, int frame) const {
+    // Босові плита не шкодить: він на ній заряджається (electric_boss.cpp)
+    if (m_me->isFireproof()) return 0.0f;
+
+    sf::FloatRect safeBox = expand(box, ELECTRIC_MARGIN);
+    float seconds = static_cast<float>(frame) * FRAME_TIME;
+    float rating = m_map->willShock(safeBox, seconds) ? -ELECTRIC_PENALTY : 0.0f;
+    if (frame < LOOK_AHEAD) return rating;
+
+    // Де опинимося в кінці: чи не вдарить там, поки не від'їдемо
+    for (float later : { 0.3f, 0.6f, 0.9f }) {
+        if (m_map->willShock(safeBox, seconds + later)) rating -= ELECTRIC_PENALTY;
+    }
+    // Перетинати лінію паркана можна, а стояти на ній ні, навіть на вимкненій.
+    // Що далі від лінії, то менший штраф, тому бот бачить, у який бік виїжджати
+    for (const auto& fence : m_map->fences) {
+        sf::FloatRect line = fence.getBounds();
+        if (!overlaps(safeBox, line)) continue;
+        sf::Vector2f offset = box.getCenter() - line.getCenter();
+        float distance = line.size.x < line.size.y ? std::abs(offset.x) : std::abs(offset.y);
+        rating -= std::max(FENCE_CLEARANCE - distance, 0.0f) * 4.0f;
+    }
+    return rating;
 }
 
 // Наскільки вигідно опинитися в такому положенні
 float Bot::ratePosition(const Body& body, const Move& move) const {
+    if (auto destination = getDestination()) return rateGoal(body, move, *destination);
     if (m_skill.rushes && !m_isDashing) return rateSneaking(body, move);
 
     float rating = 0.0f;
@@ -475,8 +639,10 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
             float facing = std::abs(forward.dot(toEnemy / distance));   // 1 - носом до ворога, 0 - боком
             rating += (1.0f - facing) * 50.0f;
 
-            if (move.drive == m_strafeDirection) rating += 25.0f;
-            if (move.drive == 0) rating -= 20.0f;
+            // Рахуємо справжній шлях, а не натиснуту кнопку: біля стіни танк може їхати на місці
+            float moved = (body.position - m_me->getPosition()).length();
+            if (moved < STANDING_DISTANCE) rating -= 45.0f;
+            else if (move.drive == m_strafeDirection) rating += 25.0f;
         }
     }
     else {
@@ -507,10 +673,79 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
 
     // Нітро без потреби не витрачаємо
     if (move.nitro) {
-        float reserve = m_skill.rushes ? 0.0f : NITRO_RESERVE;
-        rating -= m_me->getNitro() > reserve ? (m_skill.rushes ? 3.0f : 8.0f) : 60.0f;
+        bool isPushing = m_skill.rushes || isChasing();
+        float reserve = isPushing ? 0.0f : NITRO_RESERVE;
+        rating -= m_me->getNitro() > reserve ? (isPushing ? 3.0f : 8.0f) : 60.0f;
     }
     return rating;
+}
+
+// Скільки втрачає рух, у якому влучить ця куля. Якби від кожної кулі тікати за всяку ціну,
+// то під чергою бот смикався б туди-сюди на місці. Тому, коли є куди їхати, слабкі кулі терпить
+float Bot::hitPenalty(const Threat& threat) const {
+    if (threat.damage > HEAVY_DAMAGE) return 1000.0f;       // лазер: таке не терплять
+    if (m_skill.rushes) return threat.damage * DASH_CAUTION;
+    if (getDestination()) return threat.damage * 4.0f;
+    return threat.damage * 12.0f;
+}
+
+// Помічає, що його розстрілюють на видноті, і тоді не стоїть, а щось робить:
+// вогнеметник одразу кидається, решта тікає за найближчу стіну
+void Bot::updatePressure() {
+    float health = m_me->getHealth();
+    m_pressure = std::max(m_pressure - PRESSURE_FADE, 0.0f) + std::max(m_lastHealth - health, 0.0f);
+    m_lastHealth = health;
+    if (m_retreatFrames > 0) m_retreatFrames--;
+
+    if (m_skill.rushes) {
+        if (m_me->getFuelPart() < 0.04f) m_isRefilling = true;
+        else if (m_me->getFuelPart() > REFILL_PART) m_isRefilling = false;
+
+        if (m_isRefilling) {
+            m_isDashing = false;
+            m_waitFrames = 0;
+            m_retreatFrames = 2;        // укриття стає метою, поки паливо не набереться
+            return;
+        }
+    }
+
+    if (m_pressure < PRESSURE_LIMIT || !isExposed(m_me->getPosition())) return;
+    if (m_skill.rushes) {
+        m_isDashing = true;
+    }
+    else if (m_skill.avoidsAim && m_retreatFrames == 0) {
+        m_retreatFrames = RETREAT_TIME;
+        m_isPeeking = false;
+        m_pressure = 0.0f;
+        m_frame = 0;            // шлях до укриття треба порахувати відразу
+    }
+}
+
+// Їдемо до цілі найкоротшим шляхом, а доїхавши, стоїмо на місці. Стріляти це не заважає
+float Bot::rateGoal(const Body& body, const Move& move, sf::Vector2f goal) const {
+    float distance = (goal - body.position).length();
+    if (distance < (m_goal ? GOAL_RADIUS : ARRIVE_RADIUS)) {
+        return 100.0f - distance + (move.drive == 0 ? 30.0f : 0.0f);
+    }
+
+    // Поруч їдемо просто на центр: клітинки мапи завеликі, щоб показати точний напрямок
+    bool isNear = distance < 140.0f && isPathClear(body.position, goal);
+    float left = isNear ? distance : m_distanceMap.distanceFrom(body.position);
+    sf::Vector2f direction = isNear ? (goal - body.position) / distance : m_distanceMap.directionFrom(body.position);
+
+    // Важкий танк за секунду проїжджає мало, тому кожен піксель до цілі важить багато
+    float rating = -left * 2.0f + std::abs(directionOf(body.rotation).dot(direction)) * 40.0f;
+    if (move.drive == 0) rating -= 20.0f;
+    if (move.nitro) {
+        bool isFleeing = m_retreatFrames > 0;       // з-під обстрілу тікаємо на всьому нітро, що є
+        rating -= isFleeing || m_me->getNitro() > NITRO_RESERVE ? 8.0f : 60.0f;
+    }
+    return rating;
+}
+
+void Bot::setGoal(std::optional<sf::Vector2f> goal) {
+    if (goal != m_goal) m_frame = 0;        // нова ціль: мапу відстаней треба порахувати відразу
+    m_goal = goal;
 }
 
 // Повторює правила руху з Tank::update, але не чіпає справжній танк
@@ -574,10 +809,19 @@ bool Bot::shouldShoot() const {
     if (m_lostFrames > BLIND_FIRE_TIME || m_shotPause > 0) return false;
 
     if (m_me->getWeapon() == WeaponType::FLAMETHROWER) {
-        return flameWillHit();
+        return !m_isRefilling && flameWillHit();
     }
     // Бот стежить за перегрівом: краще зачекає, ніж залишиться без зброї
+    if (m_me->usesAuto() && m_isCoolingGun) return false;
     return m_me->isReadyToShoot() && !m_me->willOverheat() && bulletWillHit();
+}
+
+// Charge Shot стріляє, коли кнопку відпускають. Тримаємо її, доки залп не натягнеться і не влучить
+bool Bot::shouldHoldCharge() {
+    if (m_me->getShotCharge() < m_chargeGoal || !bulletWillHit()) return true;
+
+    m_chargeGoal = 0.3f + 0.7f * static_cast<float>(std::rand() % 100) / 99.0f;     // щоразу інший натяг
+    return false;
 }
 
 // Прораховує політ кулі кадр за кадром: влучить вона у ворога чи в стіну
@@ -594,6 +838,7 @@ bool Bot::bulletWillHit() const {
 
         if (!m_field.contains(bullet)) return false;
         if (hitsObstacle(expand({ bullet, { 0.0f, 0.0f } }, BULLET_HALF_SIZE))) return false;
+        if (m_map->isInLiveFence(bullet) || m_map->isInLiveFence(bullet - velocity / 2.0f)) return false;
         if (enemyBox.contains(bullet)) return true;
     }
     return false;
@@ -641,6 +886,7 @@ bool Bot::isPathClear(sf::Vector2f from, sf::Vector2f to) const {
 
 // З якої відстані боту найзручніше воювати
 float Bot::preferredDistance() const {
+    if (isChasing()) return CHASE_DISTANCE;
     switch (m_me->getWeapon()) {
     case WeaponType::FLAMETHROWER: return m_skill.rushes ? 75.0f : 95.0f;
     case WeaponType::LASER: return 380.0f;

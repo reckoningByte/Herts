@@ -3,6 +3,7 @@
 
 #include <SFML/Graphics.hpp>
 #include <cstddef>
+#include <optional>
 #include <vector>
 #include "map.h"
 #include "tank.h"
@@ -21,10 +22,10 @@ private:
 
 public:
     // tankRadius - ближче до стіни центр танка не проїде.
-    // hidesFromTarget - шлях веде за стінами, де ворог не бачить і не дострелить
+    // threat - від кого ховатися: шлях веде за стінами, де він не бачить і не дострелить
     void build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field, float tankRadius,
         const BattleMap* hotMap = nullptr,      // якщо задано, лаву й решітки краще об'їхати
-        bool hidesFromTarget = false);
+        std::optional<sf::Vector2f> threat = std::nullopt);
     float distanceFrom(sf::Vector2f point) const;
 
     // Куди їхати з цієї точки, щоб наблизитися до ворога
@@ -41,6 +42,8 @@ struct BotSkill {
     bool avoidsAim = true;              // чи тікає з лінії вогню ще до пострілу
     // Чи воює ривками: підкрадається за стінами, накопичує нітро і кидається впритул
     bool rushes = false;
+    bool chasesShocked = false;         // коли ворог сповільнений, зривається до нього на нітро
+    bool usesCover = false;             // перезаряджається за стіною і визирає лише на постріл
 };
 
 // Бот. Щокадру дивиться на гру і вирішує, які "кнопки" натиснути.
@@ -65,6 +68,7 @@ private:
         sf::Vector2f position;
         sf::Vector2f velocity;
         int framesLeft;                 // через скільки кадрів вона вріжеться в стіну
+        float damage = 0.0f;
     };
 
     BotSkill m_skill;
@@ -78,6 +82,15 @@ private:
 
     // Що бот пам'ятає між кадрами
     DistanceMap m_distanceMap;
+    bool m_isRefilling = false;         // вогнемет порожній: ховається, поки набереться паливо
+    float m_lastHealth = 0.0f;          // здоров'я в минулому кадрі
+    float m_pressure = 0.0f;            // скільки здоров'я втратив щойно. З часом забувається
+    int m_retreatFrames = 0;            // скільки кадрів ще тікає за стіну з-під обстрілу
+    bool m_isPeeking = false;           // зараз визирає з-за стіни, щоб вистрілити
+    std::optional<sf::Vector2f> m_cover;        // місце за стіною, де ворог не дістане
+    std::optional<sf::Vector2f> m_firePoint;    // найближче місце, звідки ворога видно для пострілу
+    int m_stuckTimer = 0;               // кадри до наступної перевірки, чи не застряг
+    std::optional<sf::Vector2f> m_goal; // точка, до якої треба доїхати, навіть якщо ворог поруч
     Move m_move;
     int m_frame = 0;
     bool m_canSeeEnemy = false;
@@ -87,6 +100,8 @@ private:
     std::vector<sf::Vector2f> m_seenPositions;  // останні позиції ворога, найстаріша перша
     float m_aimError = 0.0f;            // поточна похибка прицілу в градусах
     int m_aimErrorTimer = 0;
+    bool m_isCoolingGun = false;        // автомат: черга скінчилася, чекає, поки дуло охолоне
+    float m_chargeGoal = 0.6f;          // Charge Shot: до якого натягу тримає кнопку цього разу
     int m_shotPause = 0;                // скільки ще кадрів не стріляє
     std::size_t m_nextBush = 0;         // який кущ перевірити наступним, коли ворог сховався
     int m_strafeDirection = 1;          // їздити перед ворогом вперед чи назад
@@ -107,6 +122,7 @@ private:
     void updateDash();
     void checkIfStuck();
     bool isExposed(sf::Vector2f position) const;
+    float rateArmor(const Body& body) const;
     float rateSneaking(const Body& body, const Move& move) const;
     sf::Vector2f getAimPosition() const;
     void findThreats();
@@ -114,6 +130,16 @@ private:
     // Рух
     Move chooseMove() const;
     float rateMove(const Move& move) const;
+    bool isChasing() const { return m_skill.chasesShocked && m_enemy->isShocked() && m_canSeeEnemy; }
+    void updatePressure();
+    float hitPenalty(const Threat& threat) const;
+    void updateCover();
+    std::optional<sf::Vector2f> findPlace(bool isCover) const;
+    bool isHidden(sf::Vector2f position) const;         // увесь танк за стіною
+    bool hasClearShot(sf::Vector2f position) const;     // обидві кулі пролетять повз стіни
+    std::optional<sf::Vector2f> getDestination() const;
+    float rateGoal(const Body& body, const Move& move, sf::Vector2f goal) const;
+    float rateElectricity(const sf::FloatRect& box, int frame) const;
     float ratePosition(const Body& body, const Move& move) const;
     void simulateFrame(Body& body, const Move& move) const;
 
@@ -121,6 +147,7 @@ private:
     sf::Angle chooseTurretRotation() const;
     void aim(TankInput& input) const;
     bool shouldShoot() const;
+    bool shouldHoldCharge();
     bool bulletWillHit() const;
     bool flameWillHit() const;
 
@@ -133,6 +160,9 @@ private:
 
 public:
     // Викликати на початку кожного бою
+    // Наказ боса: куди їхати замість бою (nullopt - воювати як завжди)
+    void setGoal(std::optional<sf::Vector2f> goal);
+
     void reset(const BotSkill& skill = BotSkill{});
 
     // me - танк бота, enemy - танк гравця

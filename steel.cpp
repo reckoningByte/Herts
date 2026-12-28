@@ -2,6 +2,7 @@
 #include "ui.h"
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 namespace {
@@ -104,6 +105,32 @@ void drawGlow(sf::RenderWindow& window, const Resources& resources, sf::Vector2f
     sprite.setScale(sf::Vector2f(1.0f, 1.0f) * (radius * 2.0f / size.x));
     sprite.setColor(color);
     window.draw(sprite, sf::BlendAdd);
+}
+
+void drawLightning(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end, sf::Color color, float jitter) {
+    sf::Vector2f line = end - start;
+    if (line.length() < 1.0f) return;
+    sf::Vector2f side = line.perpendicular().normalized();
+
+    int count = std::max(static_cast<int>(line.length() / 14.0f), 2);
+    sf::Vector2f previous = start;
+    for (int i = 1; i <= count; ++i) {
+        sf::Vector2f point = start + line * (static_cast<float>(i) / static_cast<float>(count));
+        if (i < count) point += side * (jitter * (static_cast<float>(std::rand() % 201) / 100.0f - 1.0f));
+
+        // Широке кольорове світіння, а поверх нього тонка біла серцевина
+        sf::Vector2f segment = point - previous;
+        for (float width : { 7.0f, 2.0f }) {
+            sf::RectangleShape shape({ segment.length() + 1.0f, width });
+            shape.setOrigin({ 0.0f, width / 2.0f });
+            shape.setPosition(previous);
+            shape.setRotation(segment.angle());
+            float alpha = static_cast<float>(color.a) / 255.0f;
+            shape.setFillColor(width > 3.0f ? withAlpha(color, alpha * 0.45f) : withAlpha(sf::Color(230, 247, 255), alpha));
+            window.draw(shape);
+        }
+        previous = point;
+    }
 }
 
 sf::Color withAlpha(sf::Color color, float alpha) {

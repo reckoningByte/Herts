@@ -26,6 +26,9 @@ float bounceIn(float part);
 // Світіння. BlendAdd додає колір до того, що вже намальовано, тому воно схоже на світло
 void drawGlow(sf::RenderWindow& window, const Resources& resources, sf::Vector2f center, float radius, sf::Color color);
 
+// Блискавка між двома точками. Щокадру інша, тому сама тремтить. jitter - наскільки вона ламана
+void drawLightning(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end, sf::Color color, float jitter = 7.0f);
+
 // Той самий колір з іншою прозорістю: 0 - невидимий, 1 - суцільний
 sf::Color withAlpha(sf::Color color, float alpha);
 

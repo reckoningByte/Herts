@@ -69,7 +69,9 @@ Game::Game()
     m_player1(m_resources, 1),
     m_player2(m_resources, 2),
     m_fireGround(m_resources),
-    m_fireBoss(m_resources)
+    m_fireBoss(m_resources),
+    m_electricGround(m_resources),
+    m_electricBoss(m_resources)
 {
     m_window.setFramerateLimit(60);
     m_window.setKeyRepeatEnabled(false);        // затиснута клавіша - одне натискання, інакше пауза блимала б
@@ -87,11 +89,9 @@ void Game::run() {
         m_mousePos = m_window.mapPixelToCoords(sf::Mouse::getPosition(m_window), m_view);
 
         handleEvents();
+        m_levelMap.update();            // мапа живе завжди, навіть коли на екрані гараж, меню чи бій
         if (m_state == GameState::PLAYING) {
             updateBattle();
-        }
-        else if (m_state == GameState::LEVEL_MAP) {
-            m_levelMap.update();
         }
         else if (m_state == GameState::CHEST) {
             m_chestScreen.update();
@@ -346,6 +346,7 @@ void Game::startMatch(GameMode mode) {
     }
 
     m_fireGround.reset(m_map);
+    m_electricGround.reset(m_map);
     m_wins1 = 0;
     m_wins2 = 0;
     updateScoreText();
@@ -360,7 +361,9 @@ void Game::startRound() {
 
     m_bot.reset(getLevels()[m_levelIndex].botSkill);
     m_fireGround.startRound();
-    m_fireBoss.reset(isFireBossFight());
+    m_electricGround.startRound(m_map);
+    m_fireBoss.reset(isBossFight(Theme::FIRE));
+    m_electricBoss.reset(isBossFight(Theme::ELECTRIC));
     m_mouseControl.reset();
     m_winner = 0;
     m_isPaused = false;
@@ -444,8 +447,8 @@ bool Game::isBossFight() const {
     return m_mode == GameMode::CAMPAIGN && getLevels()[m_levelIndex].isBoss;
 }
 
-bool Game::isFireBossFight() const {
-    return isBossFight() && getChapters()[getChapterIndex(m_levelIndex)].isFire;
+bool Game::isBossFight(Theme theme) const {
+    return isBossFight() && getChapters()[getChapterIndex(m_levelIndex)].theme == theme;
 }
 
 // Чи пройдено рівень щойно закінченим матчем
@@ -484,7 +487,7 @@ void Game::updateBattle() {
     m_intro.update();           // і після початку бою: ще мить видно FIGHT!
     if (wasIntro) {
         placeTanksForIntro();
-        updateFire();           // вогонь на карті живе вже під час заставки
+        updateHazards();           // вогонь на карті живе вже під час заставки
         return;
     }
 
@@ -511,14 +514,16 @@ void Game::updateBattle() {
     handleBulletHits(m_player1, m_player2);
     handleBulletHits(m_player2, m_player1);
 
-    updateFire();
+    updateHazards();
 }
 
-// Під час заставки і після кінця раунду вогонь на підлозі горить, але не ранить
-void Game::updateFire() {
+// Під час заставки і після кінця раунду вогонь горить, а струм б'є, але не ранить
+void Game::updateHazards() {
     bool canHurt = m_winner == 0 && !m_intro.isActive();
     m_fireBoss.update(m_player2, m_player1, m_fireGround, canHurt);
     m_fireGround.update(m_player1, m_player2, canHurt);
+    m_electricBoss.update(m_player2, m_bot, m_player1, m_map, canHurt);
+    m_electricGround.update(m_map, m_player1, m_player2, canHurt);
 }
 
 void Game::checkWinner() {
@@ -597,6 +602,7 @@ std::string Game::giveReward() {
     int coins = m_progress.finishLevel(m_levelIndex, isPerfect);
 
     if (isFirstWin) m_levelMap.playUnlock();
+    m_levelMap.waitForPlayer();
 
     if (coins > 0) {
         return "+" + std::to_string(coins) + " COINS" + (isPerfect ? "   PERFECT!" : "");
@@ -625,8 +631,6 @@ void Game::updateNextButton() {
 
 // Йдемо від кулі до кулі маленькими кроками: чи є на цьому відрізку танк
 void Game::handleArcHits(Tank& shooter, Tank& target) {
-    if (target.isDead()) return;
-
     // Трохи більший за танк прямокутник, бо кулі мають свій розмір
     sf::FloatRect bounds = target.getBounds();
     const sf::Vector2f margin(6.0f, 6.0f);
@@ -654,17 +658,21 @@ void Game::handleArcHits(Tank& shooter, Tank& target) {
     }
 }
 
+// Згорілий танк теж зупиняє кулі. Шкоди йому вже немає: про це дбає takeDamage()
 void Game::handleBulletHits(Tank& shooter, Tank& target) {
     for (auto& bullet : shooter.getBullets()) {
-        if (!bullet.isAlive() || target.isDead()) continue;
+        if (!bullet.isAlive()) continue;
 
         if (bullet.getBounds().findIntersection(target.getBounds())) {
             // Після перемоги кулі, що ще летять, уже не ранять
+            bool isArmorHit = false;
             if (m_winner == 0) {
-                target.takeDamage(bullet.getDamage());
+                isArmorHit = target.takeBullet(bullet.getDamage(), bullet.getVelocity());
                 if (shooter.usesEmp()) target.hitByEmp(bullet.getPairId());
             }
-            shooter.createSparks(bullet.getPosition(), sf::Color(255, 50, 50), 12);
+            // Від плит летять білі іскри, від голого корпусу червоні
+            shooter.createSparks(bullet.getPosition(), isArmorHit ? sf::Color(255, 240, 190) : sf::Color(255, 50, 50),
+                isArmorHit ? 18 : 12);
             bullet.destroy();
         }
     }
@@ -714,6 +722,7 @@ void Game::drawBattle() {
     if (m_map.isSteel) drawGround();
     m_fireGround.drawFloor(m_window);
     m_fireBoss.draw(m_window);
+    m_electricGround.drawFloor(m_window, m_map);
     for (const auto& block : m_map.obstacles) {
         drawBlock(block);
     }
@@ -721,13 +730,18 @@ void Game::drawBattle() {
     m_player1.draw(m_window);
     m_player2.draw(m_window);
     m_fireGround.drawFlames(m_window);
+    m_electricGround.drawBolts(m_window, m_map);
+    m_electricBoss.draw(m_window);
     drawBushes();       // після танків, щоб кущі їх закривали
 
     if (canPause()) {
         m_pauseMenu.drawPauseButton(m_window, m_mousePos);
     }
     m_window.draw(m_scoreText);
-    if (!m_intro.isActive() && m_winner == 0) m_fireGround.drawTimer(m_window);
+    if (!m_intro.isActive() && m_winner == 0) {
+        m_fireGround.drawTimer(m_window);
+        m_electricBoss.drawHint(m_window, m_scoreText.getPosition() + sf::Vector2f(0.0f, 34.0f));
+    }
     m_intro.draw(m_window);
 
     if (isMatchOver()) {
@@ -748,7 +762,11 @@ void Game::drawBattle() {
 void Game::drawGround() {
     sf::Sprite plates(m_resources.steelPlates, sf::IntRect({ 0, 0 }, sf::Vector2i(m_field.size) + sf::Vector2i(1, 1)));
     plates.setPosition(m_field.position);
-    plates.setColor(m_map.isFire ? sf::Color(200, 160, 148) : sf::Color(215, 218, 225));
+    switch (m_map.theme) {
+    case Theme::FIRE: plates.setColor(sf::Color(200, 160, 148)); break;
+    case Theme::ELECTRIC: plates.setColor(sf::Color(150, 185, 215)); break;
+    default: plates.setColor(sf::Color(215, 218, 225)); break;
+    }
     m_window.draw(plates);
 }
 

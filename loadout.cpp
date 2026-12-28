@@ -3,9 +3,9 @@
 const HullStats& getHullStats(HullType type) {
     // static: створюються один раз, при першому виклику
     //                             назва    швидк.  поворот  HP      нітро    вежа
-    static const HullStats turbo{  "Turbo",  1.2f,   1.0f,    80.0f, 180.0f,  0.2f };
+    static const HullStats turbo{  "Turbo",  1.35f,  1.0f,    80.0f, 180.0f,  0.2f };
     static const HullStats medium{ "Medium", 1.0f,   0.8f,   100.0f, 100.0f,  0.2f };
-    static const HullStats heavy{  "Heavy",  0.8f,   0.6f,   130.0f,  80.0f,  0.26f };
+    static const HullStats heavy{  "Heavy",  0.8f,   0.6f,   150.0f,  80.0f,  0.26f };
 
     switch (type) {
     case HullType::TURBO: return turbo;
@@ -64,6 +64,8 @@ std::string getFullWeaponName(WeaponType type, std::size_t version) {
     if (version == STANDARD) return getWeaponName(type);
 
     const auto& versions = getWeaponVersions(type);
-    std::string versionName = version < versions.size() ? versions[version] : "Inferno";     // дуло боса
-    return versionName + " " + getWeaponName(type);
+    if (version < versions.size()) return versions[version] + " " + getWeaponName(type);
+
+    // Версії, яких немає в гаражі: ними воюють лише боси
+    return (type == WeaponType::DOUBLE ? "Tesla " : "Inferno ") + getWeaponName(type);
 }

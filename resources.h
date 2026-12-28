@@ -29,6 +29,7 @@ public:
     sf::Texture doubleTurret;
     sf::Texture flameTurret;
     sf::Texture laserTurret;
+    sf::Texture armor;                  // плити спереду корпусу, носом донизу
     sf::Texture bush;
     sf::Texture bullet;
     sf::Texture doubleBullet;
@@ -40,6 +41,7 @@ public:
     sf::Texture gear;
     sf::Texture levelPlate;
     sf::Texture bossPlate;
+    sf::Texture brokenBossPlate;        // боса вже переможено
     sf::Texture lock;
     sf::Texture glow;
     sf::Texture coin;
@@ -47,7 +49,14 @@ public:
     // Ливарня
     sf::Texture lava;                   // повторюється без шва
     sf::Texture vent;
+    sf::Texture brokenFireBossPlate;
+    sf::Texture mapArrow;               // вістрям праворуч
     sf::Texture fireBossPlate;
+
+    // Електростанція
+    sf::Texture shockPlate;
+    sf::Texture electricBossPlate;
+    sf::Texture brokenElectricBossPlate;
 
     sf::Texture chestBody;
     sf::Texture chestLid;
@@ -64,6 +73,7 @@ public:
     sf::SoundBuffer flameStart;
     sf::SoundBuffer flameLoop;
     sf::SoundBuffer flameStop;
+    sf::SoundBuffer zap;                // паркан, плита або блискавка
     sf::SoundBuffer roundEnd;           // кінець раунду, хто б не переміг
     sf::SoundBuffer matchWin;           // виграно весь матч
     sf::SoundBuffer chestOpen;

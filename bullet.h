@@ -27,7 +27,11 @@ private:
     float m_electricity = 0.0f;
     int m_age = 0;                      // скільки кадрів куля летить, від цього залежить анімація
 
+    // Постріл лазера: замість круглої кулі гостра світла голка
+    bool m_isBolt = false;
+
     void updateBlinking();
+    void drawBolt(sf::RenderWindow& window) const;
     void drawElectricity(sf::RenderWindow& window) const;
 
 public:
@@ -41,6 +45,7 @@ public:
     void setDamage(float damage) { m_damage = damage; }
     void setBlinking(bool blink);
     void setElectricity(float power) { m_electricity = power; }
+    void makeBolt() { m_isBolt = true; }
     void destroy() { m_alive = false; }
 
     // drift - на скільки куля зсувається вбік за кадр, frames - скільки кадрів це триває

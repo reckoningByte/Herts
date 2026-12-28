@@ -24,7 +24,7 @@ private:
     void load();
     void save() const;
     bool hasWeapon(const WeaponCard& card) const;
-    void fillChest(WeaponType bossWeapon);
+    void fillChest(const Loadout& boss);
 
 public:
     Progress();

@@ -124,7 +124,7 @@ int Progress::finishLevel(std::size_t level, bool isPerfect) {
 
     if (level == m_completed) {
         m_completed++;
-        if (getLevels()[level].isBoss) fillChest(getLevels()[level].botLoadout.weapon);
+        if (getLevels()[level].isBoss) fillChest(getLevels()[level].botLoadout);
     }
 
     save();
@@ -139,7 +139,7 @@ bool Progress::hasWeapon(const WeaponCard& card) const {
 
 // Три випадкові картки, яких гравець ще не має. Одна з них завжди для дула боса.
 // Їх одразу записують у файл, тому перезапуск гри інших карток не дасть
-void Progress::fillChest(WeaponType bossWeapon) {
+void Progress::fillChest(const Loadout& boss) {
     std::vector<WeaponCard> cards;
     for (WeaponType type : { WeaponType::CLASSIC, WeaponType::DOUBLE, WeaponType::FLAMETHROWER, WeaponType::LASER }) {
         // Стартову версію не кладемо, хіба що інших у дула ще немає
@@ -157,9 +157,12 @@ void Progress::fillChest(WeaponType bossWeapon) {
         }
     };
     shuffle(cards);
-    // Дуло боса наперед, а порядок решти не змінюється
-    std::stable_partition(cards.begin(), cards.end(), [bossWeapon](const WeaponCard& card) {
-        return card.weapon == bossWeapon;
+    // Дуло боса наперед, а порядок решти не змінюється. Найперша - точнісінько його версія
+    auto others = std::stable_partition(cards.begin(), cards.end(), [&boss](const WeaponCard& card) {
+        return card.weapon == boss.weapon;
+    });
+    std::stable_partition(cards.begin(), others, [&boss](const WeaponCard& card) {
+        return card.version == boss.version;
     });
 
     // Спершу беремо картки для різних дул, а якщо їх забракне, то будь-які

@@ -28,10 +28,11 @@ struct FlameParticle {
     float size = 6.0f;
     sf::Color color;
     bool isSmoke = false;               // дим одразу сірий, а вогонь сіріє наприкінці
+    float growth = 0.0f;                // на скільки пікселів за секунду росте клубок диму
     bool stopsAtWalls = false;          // струмінь вогнемета гасне об стіну, а вибух і дим ні
 };
 
-// Розряд, що мить пробігає корпусом танка, враженого EMP
+// Розряд, що мить пробігає корпусом танка, враженого EMP, або стволами Charge Shot
 struct EmpArc {
     sf::Vector2f start;                 // обидві точки - відносно центру танка
     sf::Vector2f end;
@@ -73,6 +74,8 @@ struct TankTraits {
     bool isFireproof = false;           // лава і вогонь на підлозі не ранять
     sf::Color tint = sf::Color::White;  // відтінок корпусу. Білий - без змін
     float empTime = 1.0f;               // яку частку звичайного часу діє на нього EMP
+    float frontArmor = 0.0f;            // яку частку шкоди від кулі в ніс забирають плити. 0 - плит немає
+    float nitroUse = 1.0f;              // у скільки разів швидше чи повільніше згорає нітро. 0.5 - вистачає удвічі надовше
 };
 
 class Tank {
@@ -89,6 +92,10 @@ private:
     TankTraits m_traits;
     float m_speedBoost = 1.0f;          // тимчасове прискорення, до кінця раунду
     HullStats m_hull = getHullStats(HullType::MEDIUM);     // швидкість, здоров'я і нітро корпусу
+
+    // Броня спереду
+    float m_armorFlash = 0.0f;          // секунди: плити спалахують від влучання
+    int m_armorAge = 0;                 // кадри, від них залежить, як плити жевріють
 
     // Здоров'я
     float m_hp = 100.0f;
@@ -127,6 +134,8 @@ private:
 
     // Подвійне дуло
     bool m_isHoldingShot = false;       // Charge Shot: кнопку тримають, залп ще не вилетів
+    std::vector<EmpArc> m_barrelArcs;   // розряди на стволах, поки він натягується: x - вбік, y - уздовж ствола
+    float m_reloadFactor = 1.0f;
     float m_shotCharge = 0.0f;          // наскільки він натягнутий: від 0 до 1
     float m_reloadTime = 0.0f;          // скільки кадрів триває поточна перезарядка
     sf::RectangleShape m_chargeBarBg;
@@ -153,7 +162,14 @@ private:
     float m_fuelCooldownTimer = 0.0f;
     sf::RectangleShape m_fuelBarBg;
     sf::RectangleShape m_fuelBarFill;
+    // Слід, який на мить лишає постріл лазера
+    sf::Vector2f m_beamStart;
+    sf::Vector2f m_beamEnd;
+    float m_beamTime = 0.0f;            // скільки секунд сліду ще видно
+
     bool m_isFlaming = false;
+    float m_flamingTime = 0.0f;         // скільки секунд поспіль горить струмінь
+    float m_barrelSmokeTime = 0.0f;     // скільки секунд дуло ще димить після стрільби
     float m_flamePower = 0.0f;          // скільки секунд ворог у вогні: чим довше, тим більша шкода
     float m_flameHoldTimer = 0.0f;      // скільки ще секунд дуло тримає розігрів без ворога
     std::vector<FlameParticle> m_flames;
@@ -206,7 +222,6 @@ private:
     void emitSteam();
     float getShotHeat() const;
     float getShotDamage() const;
-    bool usesChargeShot() const { return m_weapon == WeaponType::DOUBLE && m_version == CHARGE_SHOT; }
     bool usesReload() const { return m_weapon == WeaponType::DOUBLE; }   // подвійне дуло не гріється, а перезаряджається
     void shootClassic();
     void updateBurst();
@@ -214,9 +229,9 @@ private:
     void shootAuto();
     bool keepsHeat() const { return m_version == RED_HOT || m_version == INFERNO; }        // для вогнемета
     bool ignitesEnemy() const { return m_version == AFTERBURN || m_version == INFERNO; }
-    bool usesAuto() const { return m_weapon == WeaponType::CLASSIC && m_version == AUTO; }
     void shootDouble();
     void updateChargeShot();
+    void updateBarrelArcs();
     void updateArcs(const Obstacles& obstacles);
     void startLaserCharge();
     void shootLaser();
@@ -232,9 +247,10 @@ private:
     bool burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad);
     bool flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect target, const Obstacles& obstacles) const;
     void stopFlaming();
+    void updateBarrelSmoke();
 
     // Ефекти, кулі та смужки
-    void updateBullets(const Obstacles& obstacles);
+    void updateBullets(const Obstacles& obstacles, const sf::FloatRect& field);
     void updateSparks();
     void updateFlames(const Obstacles& obstacles);
     void updateBurning();
@@ -247,8 +263,13 @@ private:
     void updateBars();
 
     void drawLaserSight(sf::RenderWindow& window) const;
-    void drawArc(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end) const;
-    void drawFlames(sf::RenderWindow& window) const;
+    void drawArc(sf::RenderWindow& window, sf::Vector2f start, sf::Vector2f end, float jitter = 7.0f, float thickness = 1.0f) const;
+    sf::Vector2f fromBarrel(sf::Vector2f point) const;      // точка на стволі -> точка на полі
+    // isSmoke = true малює лише дим і пару, false - лише вогонь
+    void drawFlames(sf::RenderWindow& window, bool isSmoke) const;
+    void drawBeamTrail(sf::RenderWindow& window) const;
+    void drawBarrelArcs(sf::RenderWindow& window) const;
+    void drawArmor(sf::RenderWindow& window) const;
     void drawSparks(sf::RenderWindow& window) const;
 
 public:
@@ -275,10 +296,16 @@ public:
     // Ставить вибрані дуло, корпус і скін. Здоров'я оновить reset().
     void setLoadout(const Loadout& loadout, const TankTraits& traits = TankTraits{});
     void setSpeedBoost(float factor) { m_speedBoost = factor; }
+    // У скільки разів швидше їздить і перезаряджається. Діє до кінця раунду або до нового виклику
+    void setPower(float speedFactor, float reloadFactor);
+    void heal(float amount);
     void setTint(sf::Color color) { m_bodySprite.setColor(color); }
     void toggleLaser();
     void takeDamage(float damage);
+    // Влучила куля, що летіла в напрямку direction. Повертає true, якщо її прийняли плити
+    bool takeBullet(float damage, sf::Vector2f direction);
     void hitByEmp(int pairId);              // куля EMP з пари pairId влучила в цей танк
+    bool shock(float seconds);              // сповільнює, як EMP. false, якщо ця дія вже триває
     void ignite(float seconds);             // підпалює. Повторно - оновлює час, а не додає
     void extinguish() { m_burnTimer = 0.0f; }
     void createSparks(sf::Vector2f position, sf::Color color, int count = 8);
@@ -287,6 +314,7 @@ public:
     void resumeSounds();
 
     bool isDead() const { return m_hp <= 0.0f; }
+    bool hasArmor() const { return m_traits.frontArmor > 0.0f; }
     bool isFireproof() const { return m_traits.isFireproof; }
     float getHealthPart() const { return m_hp / m_hull.maxHp; }     // 1 - цілий, 0 - знищений
     float getDamage() const { return m_damage; }
@@ -304,7 +332,11 @@ public:
     sf::Angle getBodyRotation() const { return m_bodySprite.getRotation(); }
     sf::Angle getTurretRotation() const { return m_turretSprite.getRotation(); }
     float getNitro() const { return m_nitro; }
+    float getHealth() const { return m_hp; }
+    bool isShocked() const { return m_empTimer > 0.0f; }      // сповільнений через EMP або плиту
     float getSpeed() const;                 // без нітро, але з дією EMP
+    bool usesChargeShot() const { return m_weapon == WeaponType::DOUBLE && m_version == CHARGE_SHOT; }
+    float getShotCharge() const { return m_shotCharge; }       // натяг Charge Shot від 0 до 1
     bool usesEmp() const { return m_weapon == WeaponType::DOUBLE && m_version == EMP; }
     float getBodyRotationSpeed() const { return m_hull.rotationSpeed; }
     float getShotSpeed() const;             // швидкість кулі вибраної зброї
@@ -312,6 +344,9 @@ public:
     bool isCharging() const { return m_isCharging; }
     bool hasShotRecently() const { return m_revealTimer > 0; }
     bool isReadyToShoot() const { return m_shootCooldown <= 1.0f && !m_isCharging && !m_isOverheated; }
+    bool usesAuto() const { return m_weapon == WeaponType::CLASSIC && m_version == AUTO; }
+    float getFuelPart() const { return m_fuel / m_maxFuel; }     // паливо вогнемета від 0 до 1
+    float getHeatPart() const;              // розігрів дула від 0 до 1
     bool willOverheat() const;              // чи перегріє дуло наступний постріл
 };
 

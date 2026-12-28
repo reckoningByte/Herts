@@ -12,20 +12,20 @@ namespace {
         false       // avoidsAim
     };
 
-    // Бос: влучніший, стріляє частіше і тікає з лінії вогню
+    // Бос: влучніший, стріляє чергами без зайвих пауз і тікає з лінії вогню
     const BotSkill BOSS{
         15,         // dodgeFrames
         10,         // thinkInterval
         8.0f,       // aimError
         18,         // reactionTime
-        50,         // shotPause
+        0,          // shotPause
         true        // avoidsAim
     };
 
     // Ливарник: не тримає дистанції, а їде просто на гравця з нітро
     const BotSkill SMELTER{
-        20,         // dodgeFrames
-        6,          // thinkInterval
+        26,         // dodgeFrames
+        5,          // thinkInterval
         5.0f,       // aimError
         10,         // reactionTime
         0,          // shotPause
@@ -34,18 +34,47 @@ namespace {
     };
     const BotSkill FIRE_BOSS{ 30, 4, 3.0f, 6, 0, false, true };
 
+    // Електрик: тримає відстань, добре ухиляється і ловить на EMP та швидкі залпи
+    const BotSkill ELECTRICIAN{
+        18,         // dodgeFrames
+        8,          // thinkInterval
+        9.0f,       // aimError
+        18,         // reactionTime
+        50,         // shotPause
+        true        // avoidsAim
+    };
+    // Бос воює як сильний електрик, а сповільненого гравця ще й доганяє на нітро
+    const BotSkill ELECTRIC_BOSS{ 18, 7, 9.0f, 18, 95, true, false, true, true };
+
     const Loadout SOLDIER_TANK{ WeaponType::CLASSIC, HullType::MEDIUM, GRAY_SKIN };
-    const Loadout BOSS_TANK{ WeaponType::CLASSIC, HullType::HEAVY, GRAY_SKIN };
+    const Loadout BOSS_TANK{ WeaponType::CLASSIC, HullType::HEAVY, GRAY_SKIN, AUTO };
 
     // Танк ливарника. Відрізняються корпусом і версією вогнемета
     Loadout smelterTank(HullType hull, std::size_t version) {
         return { WeaponType::FLAMETHROWER, hull, GRAY_SKIN, version };
     }
 
-    // empTime - яку частку звичайного часу діє EMP: боса він тримає недовго
-    TankTraits smelterTraits(float health, float speed, float empTime = 1.0f) {
-        return { health, speed, true, sf::Color(255, 190, 165), empTime };
+    // Здоров'я і швидкість звичайних ботів такі самі, як у гравця на тому ж корпусі
+    // (множники 1.0f), відрізняються вони лише в босів
+    // armor - яку частку шкоди від куль забирають плити спереду
+    // Плити поки вимкнені. Щоб повернути їх, розкоментуйте armor унизу
+    TankTraits smelterTraits([[maybe_unused]] float armor) {
+        TankTraits traits{ 1.0f, 1.0f, true, sf::Color(255, 190, 165), 1.0f /*, armor */ };
+        traits.nitroUse = 0.5f;         // ривки вдвічі довші, ніж у гравця
+        return traits;
     }
+
+    // Останнє число - яку частку звичайного часу діє EMP: боса він тримає недовго
+    const TankTraits FIRE_BOSS_TRAITS{ 1.39f, 1.0f, true, sf::Color(255, 190, 165), 0.35f };
+
+    Loadout electricTank(HullType hull, std::size_t version) {
+        return { WeaponType::DOUBLE, hull, GRAY_SKIN, version };
+    }
+
+    const TankTraits ELECTRIC_TRAITS{ 1.0f, 1.0f, false, sf::Color(255, 215, 110) };
+
+    // Бос не боїться плит: він на них заряджається й лікується (electric_boss.cpp)
+    const TankTraits ELECTRIC_BOSS_TRAITS{ 1.3f, 1.1f, true, sf::Color(205, 160, 255), 0.35f };
 }
 
 const std::vector<Level>& getLevels() {
@@ -56,23 +85,32 @@ const std::vector<Level>& getLevels() {
         { MapType::PILLARS,  SOLDIER_TANK, SOLDIER, {}, false, { 0.38f, 0.72f } },
         { MapType::ZIGZAG,   SOLDIER_TANK, SOLDIER, {}, false, { 0.55f, 0.12f } },
         { MapType::FORTRESS, SOLDIER_TANK, SOLDIER, {}, false, { 0.74f, 0.88f } },
-        { MapType::ARENA,    BOSS_TANK,    BOSS,    { 1.2f }, true,   { 1.00f, 0.35f } },
+        { MapType::ARENA,    BOSS_TANK,    BOSS,    { 1.21f }, true,   { 1.00f, 0.35f } },
 
         // Ливарня
-        { MapType::CANALS,   smelterTank(HullType::MEDIUM, STANDARD),  SMELTER, smelterTraits(0.95f, 1.0f), false, { 0.00f, 0.15f } },
-        { MapType::GEYSERS,  smelterTank(HullType::TURBO, STANDARD),   SMELTER, smelterTraits(0.9f, 1.0f), false, { 0.20f, 0.80f } },
-        { MapType::CRUCIBLE, smelterTank(HullType::MEDIUM, RED_HOT),   SMELTER, smelterTraits(1.1f, 1.0f), false, { 0.38f, 0.20f } },
-        { MapType::BRIDGES,  smelterTank(HullType::TURBO, AFTERBURN),  SMELTER, smelterTraits(1.1f, 1.0f), false, { 0.58f, 0.85f } },
-        { MapType::KILN,     smelterTank(HullType::HEAVY, RED_HOT),    SMELTER, smelterTraits(1.0f, 1.2f), false, { 0.76f, 0.15f } },
-        { MapType::INFERNO_ARENA, smelterTank(HullType::HEAVY, INFERNO), FIRE_BOSS, smelterTraits(1.5f, 1.0f, 0.35f), true, { 1.00f, 0.50f } }
+        { MapType::CANALS,   smelterTank(HullType::MEDIUM, STANDARD),  SMELTER, smelterTraits(0.4f), false, { 0.00f, 0.15f } },
+        { MapType::GEYSERS,  smelterTank(HullType::TURBO, STANDARD),   SMELTER, smelterTraits(0.35f), false, { 0.20f, 0.80f } },
+        { MapType::CRUCIBLE, smelterTank(HullType::MEDIUM, RED_HOT),   SMELTER, smelterTraits(0.4f), false, { 0.38f, 0.20f } },
+        { MapType::BRIDGES,  smelterTank(HullType::TURBO, AFTERBURN),  SMELTER, smelterTraits(0.5f), false, { 0.58f, 0.85f } },
+        { MapType::KILN,     smelterTank(HullType::HEAVY, RED_HOT),    SMELTER, smelterTraits(0.4f), false, { 0.76f, 0.15f } },
+        { MapType::INFERNO_ARENA, smelterTank(HullType::HEAVY, INFERNO), FIRE_BOSS, FIRE_BOSS_TRAITS, true, { 1.00f, 0.50f } },
+
+        // Електростанція
+        { MapType::SUBSTATION, electricTank(HullType::MEDIUM, STANDARD),    ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.00f, 0.55f } },
+        { MapType::RELAYS,     electricTank(HullType::TURBO, EMP),          ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.17f, 0.10f } },
+        { MapType::GENERATORS, electricTank(HullType::MEDIUM, CHARGE_SHOT), ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.36f, 0.35f } },
+        { MapType::SWITCHYARD, electricTank(HullType::MEDIUM, EMP),         ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.52f, 0.90f } },
+        { MapType::TURBINES,   electricTank(HullType::HEAVY, CHARGE_SHOT),  ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.75f, 0.72f } },
+        { MapType::OVERLOAD,   electricTank(HullType::HEAVY, EMP),          ELECTRIC_BOSS, ELECTRIC_BOSS_TRAITS, true, { 1.00f, 0.20f } }
     };
     return levels;
 }
 
 const std::vector<Chapter>& getChapters() {
     static const std::vector<Chapter> chapters = {
-        { "STEEL YARD", 0, 6, false },
-        { "FOUNDRY", 6, 6, true }
+        { "STEEL YARD", 0, 6, Theme::STEEL },
+        { "FOUNDRY", 6, 6, Theme::FIRE },
+        { "POWER PLANT", 12, 6, Theme::ELECTRIC }      // щоб сховати розділ, закоментуйте цей рядок і його рівні вище
     };
     return chapters;
 }

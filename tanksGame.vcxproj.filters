@@ -54,6 +54,12 @@
     <ClCompile Include="fire_ground.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="electric_boss.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="electric_ground.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="fire_boss.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -126,6 +132,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="fire_ground.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="electric_boss.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="electric_ground.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="fire_boss.h">

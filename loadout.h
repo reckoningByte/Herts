@@ -48,7 +48,7 @@ struct HullStats {
 
 // Номери скінів у Resources::skins
 inline constexpr std::size_t GRAY_SKIN = 0;        // боти
-inline constexpr std::size_t GREEN_SKIN = 1;
+inline constexpr std::size_t RED_SKIN = 1;
 inline constexpr std::size_t BLUE_SKIN = 2;        // гравець
 
 // Усе, що гравець вибирає перед боєм

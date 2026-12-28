@@ -86,7 +86,7 @@ FireGround::FireGround(const Resources& resources)
 void FireGround::reset(const BattleMap& map) {
     m_lava = map.lava;
     m_vents = map.vents;
-    m_canFlood = map.isFire;
+    m_canFlood = map.theme == Theme::FIRE;
     m_particles.clear();
     m_time = 0.0f;
     startRound();

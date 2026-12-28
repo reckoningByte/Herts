@@ -25,7 +25,7 @@ struct Chapter {
     std::string title;
     std::size_t first;                  // номер першого рівня у списку getLevels()
     std::size_t count;
-    bool isFire;
+    Theme theme;
 };
 
 // Усі рівні всіх розділів по порядку
