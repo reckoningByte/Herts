@@ -16,6 +16,7 @@ private:
     int m_columns = 0;
     int m_rows = 0;
     std::vector<float> m_distances;     // клітинки рядок за рядком
+    bool m_isSmooth = false;            // відстань плавно змінюється між клітинками, а не стрибає
 
     int cellIndex(sf::Vector2f point) const;
     sf::Vector2f cellCenter(int index) const;
@@ -25,7 +26,7 @@ public:
     // threat - від кого ховатися: шлях веде за стінами, де він не бачить і не дострелить
     void build(sf::Vector2f target, const Obstacles& obstacles, const sf::FloatRect& field, float tankRadius,
         const BattleMap* hotMap = nullptr,      // якщо задано, лаву й решітки краще об'їхати
-        std::optional<sf::Vector2f> threat = std::nullopt);
+        std::optional<sf::Vector2f> threat = std::nullopt, bool isSmooth = false);
     float distanceFrom(sf::Vector2f point) const;
 
     // Куди їхати з цієї точки, щоб наблизитися до ворога
@@ -44,6 +45,8 @@ struct BotSkill {
     bool rushes = false;
     bool chasesShocked = false;         // коли ворог сповільнений, зривається до нього на нітро
     bool usesCover = false;             // перезаряджається за стіною і визирає лише на постріл
+    bool seesFlameEdges = false;        // знає, що вогонь б'є віялом і його край дістає з-за рогу
+    float flameMargin = 60.0f;          // на стільки далі, ніж дістає ворожий вогнемет, тримається
 };
 
 // Бот. Щокадру дивиться на гру і вирішує, які "кнопки" натиснути.
@@ -109,7 +112,11 @@ private:
 
     // Для ботів, що воюють ривками (BotSkill::rushes)
     bool m_isDashing = false;           // зараз кидається на ворога, а не ховається
+    bool m_isRegrouping = false;        // ривок захлинувся: за стіною чекає, поки набереться нітро
     int m_waitFrames = 0;               // скільки кадрів уже чекає слушної миті
+    int m_flameFrames = 0;              // скільки кадрів стоїть у струмені: помічає це не відразу
+    int m_sneakFrames = 0;              // скільки кадрів минуло від останньої перевірки, чи наближається
+    float m_sneakDistance = 0.0f;       // якою тоді була дорога до ворога
     sf::Vector2f m_checkedPosition;     // де був під час останньої перевірки, чи не застряг
     int m_escapeFrames = 0;             // скільки ще кадрів вибирається з кута
     Move m_escapeMove;
@@ -130,8 +137,19 @@ private:
     // Рух
     Move chooseMove() const;
     float rateMove(const Move& move) const;
-    bool isChasing() const { return m_skill.chasesShocked && m_enemy->isShocked() && m_canSeeEnemy; }
+    bool isChasing() const {
+        return m_skill.chasesShocked && !isAfraidOfFlame() && m_enemy->isShocked() && m_canSeeEnemy;
+    }
     void updatePressure();
+    bool regroup();
+    bool canReachEnemy() const;
+    bool hasNitroForDash() const;
+    bool isCoverNearer() const;
+    bool isSneakingStalled();
+    bool isAfraidOfFlame() const;
+    bool fightsFromCover() const;
+    float flameDanger(sf::Vector2f position) const;
+    void updateFlameNotice();
     float hitPenalty(const Threat& threat) const;
     void updateCover();
     std::optional<sf::Vector2f> findPlace(bool isCover) const;

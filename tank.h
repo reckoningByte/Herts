@@ -243,6 +243,7 @@ private:
 
     bool updateFlamethrower(const Obstacles& obstacles, Tank& enemy);
     void updateFlamePower(bool isBurning);
+    sf::Vector2f getNozzle(const Obstacles& obstacles) const;
     void emitFlames(sf::Vector2f nozzle, float angleRad);
     bool burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad);
     bool flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect target, const Obstacles& obstacles) const;
@@ -332,6 +333,7 @@ public:
     sf::Angle getBodyRotation() const { return m_bodySprite.getRotation(); }
     sf::Angle getTurretRotation() const { return m_turretSprite.getRotation(); }
     float getNitro() const { return m_nitro; }
+    float getNitroRange() const;            // скільки пікселів проїде на нітро, яке лишилося
     float getHealth() const { return m_hp; }
     bool isShocked() const { return m_empTimer > 0.0f; }      // сповільнений через EMP або плиту
     float getSpeed() const;                 // без нітро, але з дією EMP
@@ -341,6 +343,7 @@ public:
     float getBodyRotationSpeed() const { return m_hull.rotationSpeed; }
     float getShotSpeed() const;             // швидкість кулі вибраної зброї
     float getFlameReach() const;            // як далеко дістає вогнемет
+    bool canFlameHit(sf::FloatRect target, const Obstacles& obstacles) const;
     bool isCharging() const { return m_isCharging; }
     bool hasShotRecently() const { return m_revealTimer > 0; }
     bool isReadyToShoot() const { return m_shootCooldown <= 1.0f && !m_isCharging && !m_isOverheated; }

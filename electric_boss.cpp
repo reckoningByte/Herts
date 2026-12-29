@@ -14,6 +14,9 @@ namespace {
     const float CHARGE_LEAK = 0.25f;        // яка частка втрачається за секунду поза плитою
     const float HEALING = 20.0f;            // здоров'я за секунду
     const float PLATE_DRAIN_TIME = 14.0f;   // стільки секунд випита плита не працює
+    // Гравець із вогнеметом: на скільки далі за його вогонь має бути плита
+    const float SAFE_TO_START = 130.0f;     // щоб поїхати на неї
+    const float SAFE_TO_STAY = 40.0f;       // щоб не кинути її
 
     // Заряджений
     const float POWER_TIME = 6.0f;
@@ -87,9 +90,22 @@ void ElectricBoss::update(Tank& boss, Bot& driver, const Tank& player, BattleMap
     giveOrders(boss, driver, map);
 }
 
-// Найближча робоча плита. З двох однаково близьких бере ту, що далі від гравця
+// На плиті бос стоїть нерухомо, тому з вогнеметом поруч його просто спалили б
+bool ElectricBoss::isPlateSafe(sf::Vector2f plate, const Tank& player) const {
+    if (player.getWeapon() != WeaponType::FLAMETHROWER) return true;
+
+    bool isChosen = m_plate.has_value();
+    float margin = isChosen ? SAFE_TO_STAY : SAFE_TO_START;
+    return (plate - player.getPosition()).length() > player.getFlameReach() + margin;
+}
+
+// Найближча робоча плита. З двох однаково близьких бере ту, що далі від гравця.
+// Якщо гравець із вогнеметом під'їхав, кидає її і шукає іншу
 void ElectricBoss::choosePlate(const Tank& player, const BattleMap& map) {
-    if (m_plate && map.plates[*m_plate].drainTime <= 0.0f) return;      // уже їде
+    if (m_plate) {
+        const ShockPlate& plate = map.plates[*m_plate];
+        if (plate.drainTime <= 0.0f && isPlateSafe(plate.area.getCenter(), player)) return;     // уже їде
+    }
 
     m_plate.reset();
     float best = std::numeric_limits<float>::max();
@@ -97,6 +113,7 @@ void ElectricBoss::choosePlate(const Tank& player, const BattleMap& map) {
         if (map.plates[i].drainTime > 0.0f) continue;
 
         sf::Vector2f center = map.plates[i].area.getCenter();
+        if (!isPlateSafe(center, player)) continue;
         float cost = (center - m_center).length() - 0.8f * (center - player.getPosition()).length();
         if (cost < best) {
             best = cost;

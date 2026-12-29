@@ -26,12 +26,12 @@ namespace {
     // Burst: кожна куля слабша за звичайну, але черга з трьох разом сильніша
     const int BURST_SIZE = 3;
     const int BURST_INTERVAL = 5;               // кадрів між кулями однієї черги
-    const float BURST_DAMAGE = 12.0f;           // однієї кулі
+    const float BURST_DAMAGE = 10.0f;           // однієї кулі
     const float BURST_COOLDOWN = 55.0f;         // від початку черги до наступної, у кадрах
-    const float BURST_HEAT = 30.0f;             // за всю чергу
+    const float BURST_HEAT = 33.0f;             // за всю чергу
 
     // Автомат. Перші кулі летять точно, а що довша черга, то більше розкидає
-    const float AUTO_DAMAGE = 7.0f;
+    const float AUTO_DAMAGE = 8.0f;
     const float AUTO_COOLDOWN = 10.0f;          // кадрів між кулями: 6 куль за секунду
     const float AUTO_HEAT = 8.0f;
     const float AUTO_MAX_SPREAD = 4.0f;         // найбільше відхилення кулі в градусах
@@ -497,6 +497,11 @@ void Tank::heal(float amount) {
 float Tank::getSpeed() const {
     float speed = m_hull.speed * m_speedBoost;
     return m_empTimer > 0.0f ? speed * EMP_SPEED_FACTOR : speed;
+}
+
+float Tank::getNitroRange() const {
+    float frames = m_nitro / (NITRO_SPENDING * m_traits.nitroUse);
+    return frames * getSpeed() * NITRO_FACTOR;
 }
 
 // Викликати після руху: нітро витрачається, лише якщо танк справді зрушив з місця.
@@ -1054,17 +1059,28 @@ bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
     m_flamingTime += FRAME_TIME;
     m_barrelSmokeTime = 0.0f;
 
-    // Точка на кінці ствола, звідки вилітає вогонь
+    float angleRad = m_turretSprite.getRotation().asRadians() + PI;
+    sf::Vector2f nozzle = getNozzle(obstacles);
+
+    m_revealTimer = REVEAL_TIME;
+    emitFlames(nozzle, angleRad);
+    return burnEnemy(obstacles, enemy, nozzle, angleRad);
+}
+
+// Точка на кінці ствола, звідки вилітає вогонь
+sf::Vector2f Tank::getNozzle(const Obstacles& obstacles) const {
     float angleRad = m_turretSprite.getRotation().asRadians() + PI;
     sf::Vector2f nozzle = m_bodySprite.getPosition()
         + sf::Vector2f(std::sin(angleRad) * 47.0f, -std::cos(angleRad) * 40.0f) * getTurretSize();
 
     // Ствол довгий і може висунутися крізь тонку стіну. Тоді вогонь виходить перед нею
-    nozzle = stopAtWall(m_bodySprite.getPosition(), nozzle, obstacles);
+    return stopAtWall(m_bodySprite.getPosition(), nozzle, obstacles);
+}
 
-    m_revealTimer = REVEAL_TIME;
-    emitFlames(nozzle, angleRad);
-    return burnEnemy(obstacles, enemy, nozzle, angleRad);
+// Чи дістане вогонь target, якщо вистрілити просто зараз. Враховує і краї струменя, які оминають стіну
+bool Tank::canFlameHit(sf::FloatRect target, const Obstacles& obstacles) const {
+    if (m_weapon != WeaponType::FLAMETHROWER || m_fuel <= 0.0f || m_fuelCooldownTimer > 0.0f) return false;
+    return flameReaches(getNozzle(obstacles), m_turretSprite.getRotation().asRadians() + PI, target, obstacles);
 }
 
 // Тонкий дим із дула після стрільби. Наприкінці клубки рідшають і меншають

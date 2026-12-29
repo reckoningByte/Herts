@@ -27,6 +27,7 @@ private:
     sf::Sound m_powerSound;
 
     bool isPowered() const { return m_powerTime > 0.0f; }
+    bool isPlateSafe(sf::Vector2f plate, const Tank& player) const;
     void choosePlate(const Tank& player, const BattleMap& map);
     void updateCharge(Tank& boss, BattleMap& map);
     void giveOrders(Tank& boss, Bot& driver, const BattleMap& map) const;

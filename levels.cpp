@@ -44,7 +44,7 @@ namespace {
         true        // avoidsAim
     };
     // Бос воює як сильний електрик, а сповільненого гравця ще й доганяє на нітро
-    const BotSkill ELECTRIC_BOSS{ 18, 7, 9.0f, 18, 95, true, false, true, true };
+    const BotSkill ELECTRIC_BOSS{ 18, 7, 9.0f, 18, 95, true, false, true, true, true, 35.0f };
 
     const Loadout SOLDIER_TANK{ WeaponType::CLASSIC, HullType::MEDIUM, GRAY_SKIN };
     const Loadout BOSS_TANK{ WeaponType::CLASSIC, HullType::HEAVY, GRAY_SKIN, AUTO };
@@ -64,8 +64,9 @@ namespace {
         return traits;
     }
 
-    // Останнє число - яку частку звичайного часу діє EMP: боса він тримає недовго
-    const TankTraits FIRE_BOSS_TRAITS{ 1.39f, 1.0f, true, sf::Color(255, 190, 165), 0.35f };
+    // 0.35f - яку частку звичайного часу діє EMP: боса він тримає недовго.
+    // Останнє число - витрата нітро: ривок у боса трохи довший, ніж у гравця
+    const TankTraits FIRE_BOSS_TRAITS{ 1.39f, 1.0f, true, sf::Color(255, 190, 165), 0.35f, 0.0f, 0.8f };
 
     Loadout electricTank(HullType hull, std::size_t version) {
         return { WeaponType::DOUBLE, hull, GRAY_SKIN, version };
