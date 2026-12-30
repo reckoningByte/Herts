@@ -76,7 +76,6 @@ namespace {
 
     // Вогнемет
     const float FLAME_LENGTH = 200.0f;          // довжина струменя від дула до краю ворожого танка
-    const float MAX_BARREL_SMOKE = 1.8f;        // найдовше дуло димить стільки секунд
     const float FLAME_SPREAD = 0.2f;            // на стільки радіан струмінь розходиться в кожен бік
     const float FLAME_SMOKE_START = 0.85f;      // на цій частці життя частинка струменя стає димом
     const float FLAME_RADIUS = 5.0f;            // найменший радіус частинки
@@ -98,7 +97,6 @@ namespace {
     const float FULL_IGNITE_TIME = 0.75f;
     const float BURN_DAMAGE = 5.0f;             // за секунду
 
-    const sf::Color NITRO_COLOR(0, 200, 255);
     const float NITRO_SPENDING = 0.8f;          // скільки нітро згорає за кадр
     const float NITRO_RECOVERY = 0.2f;          // скільки набирається за кадр, коли танк не прискорюється
     const sf::Color BURNT_COLOR(75, 65, 60);    // відтінок згорілого танка
@@ -285,10 +283,11 @@ void Tank::place(sf::Vector2f position, sf::Angle bodyRotation, sf::Angle turret
 
     updateEngineSound(isMoving);
     updateBars();
-    setBarFill(m_nitroBarFill, NITRO_BAR_SIZE, m_nitro / m_hull.maxNitro);
+    updateNitroBar();
 }
 
 void Tank::setLoadout(const Loadout& loadout, const TankTraits& traits) {
+    m_lastBulletId = 0;
     m_traits = traits;
     m_hull = getHullStats(loadout.hull);
     m_hull.maxHp *= traits.health;
@@ -401,14 +400,8 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
 
     updateLaserFlicker();
     updateEmp();
-    updateBodyRotation(obstacles, enemy);
-    updateTurretRotation();
-    float speed = updateNitro();
-
-    sf::Vector2f oldPosition = getPosition();
-    updateMovement(obstacles, field, enemy, speed);
-    bool hasMoved = (getPosition() - oldPosition).length() > 0.01f;
-    updateNitroAmount(hasMoved);
+    drive(obstacles, field, enemy);
+    updateEngineSound(m_input.up || m_input.down);
 
     if (m_weapon == WeaponType::LASER) {
         updateLaserSight(obstacles, field, enemy);
@@ -429,6 +422,18 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
 }
 
 // --- РУХ ---
+
+// Один кадр їзди: повороти, рух і нітро
+void Tank::drive(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy) {
+    updateBodyRotation(obstacles, enemy);
+    updateTurretRotation();
+    float speed = updateNitro();
+
+    sf::Vector2f oldPosition = getPosition();
+    updateMovement(obstacles, field, enemy, speed);
+    bool hasMoved = (getPosition() - oldPosition).length() > 0.01f;
+    updateNitroAmount(hasMoved);
+}
 
 bool Tank::hitsObstacle(const Obstacles& obstacles) const {
     for (const auto& block : obstacles) {
@@ -519,6 +524,10 @@ void Tank::updateNitroAmount(bool hasMoved) {
         m_nitro = std::min(m_nitro + NITRO_RECOVERY, m_hull.maxNitro);
     }
 
+    updateNitroBar();
+}
+
+void Tank::updateNitroBar() {
     setBarFill(m_nitroBarFill, NITRO_BAR_SIZE, m_nitro / m_hull.maxNitro);
 }
 
@@ -530,8 +539,6 @@ void Tank::updateMovement(const Obstacles& obstacles, const sf::FloatRect& field
     sf::Vector2f offset{ 0.0f, 0.0f };
     if (m_input.up) offset += forward * speed;
     if (m_input.down) offset -= forward * speed;
-
-    updateEngineSound(m_input.up || m_input.down);
 
     // Осі перевіряємо окремо, щоб танк ковзав уздовж стіни, а не застрягав
     tryMove({ offset.x, 0.0f }, obstacles, enemy);
@@ -725,6 +732,7 @@ void Tank::addBullet(sf::Vector2f position, const sf::Texture& texture, float sp
     bullet.setSpeed(speed);
     bullet.setDamage(getShotDamage());
     bullet.setBlinking(isBlinking);
+    bullet.setId(++m_lastBulletId);
     m_bullets.push_back(bullet);
     m_revealTimer = REVEAL_TIME;
 }
@@ -1049,13 +1057,7 @@ bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
 
     m_fuel = std::max(m_fuel - 0.4f, 0.0f);
 
-    if (!m_isFlaming) {
-        m_isFlaming = true;
-        m_flamingTime = 0.0f;
-        m_flameStartSound.play();
-        m_flameLoopSound.play();
-    }
-
+    startFlaming();
     m_flamingTime += FRAME_TIME;
     m_barrelSmokeTime = 0.0f;
 
@@ -1119,12 +1121,14 @@ void Tank::updateFlamePower(bool isBurning) {
     else {
         m_flamePower = std::max(m_flamePower - POWER_COOLING * FRAME_TIME, 0.0f);
     }
+    updateFlameColor();
+}
 
-    if (keepsHeat()) {
-        // Що гарячіше дуло, то воно червоніше
-        float part = std::min(m_flamePower / FULL_POWER, 1.0f);
-        m_turretSprite.setColor(mixColors(sf::Color::White, sf::Color(255, 60, 30), part));
-    }
+// Red Hot: що гарячіше дуло, то воно червоніше
+void Tank::updateFlameColor() {
+    if (!keepsHeat()) return;
+    float part = std::min(m_flamePower / FULL_POWER, 1.0f);
+    m_turretSprite.setColor(mixColors(sf::Color::White, sf::Color(255, 60, 30), part));
 }
 
 void Tank::emitFlames(sf::Vector2f nozzle, float angleRad) {
@@ -1186,6 +1190,15 @@ bool Tank::burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzl
     return true;
 }
 
+void Tank::startFlaming() {
+    if (m_isFlaming) return;
+
+    m_isFlaming = true;
+    m_flamingTime = 0.0f;
+    m_flameStartSound.play();
+    m_flameLoopSound.play();
+}
+
 void Tank::stopFlaming() {
     if (!m_isFlaming) return;
 
@@ -1203,15 +1216,7 @@ void Tank::ignite(float seconds) {
 
 void Tank::updateBurning() {
     if (m_burnTimer <= 0.0f || isDead()) return;
-
-    // Язик полум'я десь на корпусі
-    FlameParticle flame;
-    flame.position = m_bodySprite.getPosition() + sf::Vector2f(randomFloat(-16.0f, 16.0f), randomFloat(-16.0f, 16.0f));
-    flame.velocity = sf::Vector2f(randomFloat(-10.0f, 10.0f), randomFloat(-60.0f, -30.0f));     // вгору
-    flame.maxLifetime = randomFloat(0.25f, 0.5f);
-    flame.size = randomFloat(3.0f, 6.0f);
-    flame.color = sf::Color(255, 200, 20);
-    m_flames.push_back(flame);
+    addBurningFlame();
 
     // Відлік і шкода починаються, коли струмінь відпустив
     if (!m_isUnderFlame) {
@@ -1219,6 +1224,17 @@ void Tank::updateBurning() {
         takeDamage(BURN_DAMAGE * FRAME_TIME);
     }
     m_isUnderFlame = false;     // якщо струмінь ще тут, ignite() знову поставить true
+}
+
+// Язик полум'я десь на корпусі
+void Tank::addBurningFlame() {
+    FlameParticle flame;
+    flame.position = m_bodySprite.getPosition() + sf::Vector2f(randomFloat(-16.0f, 16.0f), randomFloat(-16.0f, 16.0f));
+    flame.velocity = sf::Vector2f(randomFloat(-10.0f, 10.0f), randomFloat(-60.0f, -30.0f));     // вгору
+    flame.maxLifetime = randomFloat(0.25f, 0.5f);
+    flame.size = randomFloat(3.0f, 6.0f);
+    flame.color = sf::Color(255, 200, 20);
+    m_flames.push_back(flame);
 }
 
 // --- ДІЯ EMP ---
@@ -1246,6 +1262,15 @@ bool Tank::shock(float seconds) {
 void Tank::updateEmp() {
     if (m_empTimer <= 0.0f) return;
     m_empTimer -= FRAME_TIME;
+    updateEmpEffects();
+
+    if (m_empTimer <= 0.0f) {
+        m_nitroBarFill.setFillColor(NITRO_COLOR);
+    }
+}
+
+// Розряди на корпусі й іскри
+void Tank::updateEmpEffects() {
     m_nitroBarFill.setFillColor(sf::Color(110, 115, 125));      // сіра: нітро вимкнене
 
     // Кожен розряд живе кілька кадрів. Нові з'являються у випадкову мить і у випадковому місці
@@ -1270,10 +1295,6 @@ void Tank::updateEmp() {
     if (std::rand() % 6 == 0) {
         sf::Vector2f offset(randomFloat(-22.0f, 22.0f), randomFloat(-22.0f, 22.0f));
         createSparks(getPosition() + offset, sf::Color(130, 210, 255), 4);
-    }
-
-    if (m_empTimer <= 0.0f) {
-        m_nitroBarFill.setFillColor(NITRO_COLOR);
     }
 }
 
@@ -1322,21 +1343,23 @@ void Tank::updateWreck() {
 
 // --- ЕФЕКТИ, КУЛІ, СМУЖКИ ---
 
+// Поки постріл лазера летить, слід тягнеться за ним, а потім тане
+void Tank::updateBeam(const Bullet& bullet) {
+    m_beamEnd = bullet.getPosition();
+    m_beamTime = BEAM_TIME;
+
+    // Слід не довший за BEAM_LENGTH, тому він їде за пострілом, а не висить через усю карту
+    sf::Vector2f line = m_beamEnd - m_beamStart;
+    if (line.length() > BEAM_LENGTH) m_beamStart = m_beamEnd - line.normalized() * BEAM_LENGTH;
+}
+
 void Tank::updateBullets(const Obstacles& obstacles, const sf::FloatRect& field) {
     m_beamTime = std::max(m_beamTime - FRAME_TIME, 0.0f);
 
     for (auto& bullet : m_bullets) {
         bullet.update();
 
-        // Поки постріл лазера летить, слід тягнеться за ним, а потім тане
-        if (m_weapon == WeaponType::LASER) {
-            m_beamEnd = bullet.getPosition();
-            m_beamTime = BEAM_TIME;
-
-            // Слід не довший за BEAM_LENGTH, тому він їде за пострілом, а не висить через усю карту
-            sf::Vector2f line = m_beamEnd - m_beamStart;
-            if (line.length() > BEAM_LENGTH) m_beamStart = m_beamEnd - line.normalized() * BEAM_LENGTH;
-        }
+        if (m_weapon == WeaponType::LASER) updateBeam(bullet);
 
         // Куля, що вилетіла за край карти, вже ні в кого не влучить
         if (!field.contains(bullet.getPosition())) bullet.destroy();

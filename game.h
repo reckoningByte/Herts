@@ -4,6 +4,8 @@
 #include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
 #include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <string>
 #include "bot.h"
 #include "chest_screen.h"
@@ -13,9 +15,14 @@
 #include "fire_ground.h"
 #include "garage_screen.h"
 #include "level_map.h"
+#include "lobby_screen.h"
 #include "loadout.h"
 #include "map.h"
 #include "mouse_control.h"
+#include "net_link.h"
+#include "net_messages.h"
+#include "online_battle.h"
+#include "online_menu.h"
 #include "pause_menu.h"
 #include "progress.h"
 #include "resources.h"
@@ -32,13 +39,16 @@ enum class GameState {
     CHEST,          // скриня після боса
     GARAGE,         // вибір дула, корпусу й кольору
     SETUP,          // налаштування гри з другом
+    ONLINE_MENU,    // пошук друга для гри через мережу
+    LOBBY,          // друг знайшовся: вибір танків і карти
     PLAYING
 };
 
 // Режими гри
 enum class GameMode {
     CAMPAIGN,       // рівні проти ботів
-    TWO_PLAYERS     // з другом за одним комп'ютером
+    TWO_PLAYERS,    // з другом за одним комп'ютером
+    ONLINE          // з другом через мережу
 };
 
 class Game {
@@ -63,11 +73,14 @@ private:
     sf::Text m_title;
     Button m_campaignButton;
     Button m_friendButton;
+    Button m_onlineButton;
     Progress m_progress;                // рівні, монети і зброя, збережені у файлі
     LevelMap m_levelMap;
     ChestScreen m_chestScreen;
     GarageScreen m_garageScreen;
     SetupMenu m_setupMenu;
+    OnlineMenu m_onlineMenu;
+    LobbyScreen m_lobby;
 
     // Що вибрали гравці
     Loadout m_loadout1;
@@ -96,6 +109,16 @@ private:
     ElectricGround m_electricGround;    // паркани й плити під струмом
     ElectricBoss m_electricBoss;        // заряд боса електростанції
     sf::FloatRect m_field;              // видима частина світу, вона ж поле бою
+
+    // Гра через мережу (game_online.cpp). Господар грає першим танком, його друг - другим
+    NetLink m_link;
+    bool m_isGreeted = false;           // чи друг уже назвав версію своєї гри
+    LobbyMessage m_sentLobby;           // що про мене вже знає друг
+    RemoteInput m_remoteInput;          // у господаря: кнопки друга
+    SnapshotQueue m_snapshots;          // у друга: стани бою від господаря
+    std::deque<InputMessage> m_sentInputs;      // у друга: кнопки, яких господар ще не врахував
+    std::uint32_t m_inputNumber = 0;
+    bool m_togglesLaser = false;        // у друга: щойно натиснув T
 
     // Події
     void handleEvents();
@@ -133,8 +156,29 @@ private:
     void handleArcHits(Tank& shooter, Tank& target);
     void handleBulletHits(Tank& shooter, Tank& target);
 
+    // Гра через мережу (game_online.cpp)
+    bool isOnlineHost() const { return m_mode == GameMode::ONLINE && m_link.isHost(); }
+    bool isOnlineGuest() const { return m_mode == GameMode::ONLINE && !m_link.isHost(); }
+    Tank& getMyTank() { return isOnlineGuest() ? m_player2 : m_player1; }
+    void updateOnline();
+    void leaveOnline(const std::string& message = "");
+    void handleOnlineMenuClick();
+    void joinOnline();
+    void handleLobbyClick();
+    void openLobby();
+    void sendLobby();
+    void handleMessage(sf::Packet& packet);
+    void prepareOnlineMatch(const StartMatchMessage& message);
+    void startOnlineMatch();
+    TankInput readMyInput();
+    void sendSnapshot();
+    void updateGuestBattle();
+    void applySnapshot(const SnapshotMessage& snapshot);
+    void showOnlineResult();
+
     // Малювання
     void draw();
+    void drawFieldEdges();
     void drawMainMenu();
     void drawBattle();
     void drawGround();

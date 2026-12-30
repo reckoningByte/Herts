@@ -1,11 +1,15 @@
 #include "game.h"
 #include "config.h"
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 
 namespace {
     const int WINS_NEEDED = 2;      // скільки раундів треба виграти, щоб перемогти в матчі
     const float NEXT_ROUND_DELAY = 5.0f;    // через скільки секунд наступний раунд почнеться сам
+
+    const sf::Vector2f ONLINE_FIELD(BASE_HEIGHT * 16.0f / 9.0f, BASE_HEIGHT);   // як на звичайному моніторі 16:9
 
     const sf::Color GREEN(40, 160, 60);
     const sf::Color GREEN_HOVERED(60, 200, 80);
@@ -52,10 +56,13 @@ Game::Game()
     m_title(createText(m_resources.font, "HERTS", 72, { 400.0f, 150.0f }, sf::Color::Yellow)),
     m_campaignButton(createCenteredButton(m_resources.font, "PLAY", 30, { 260.0f, 70.0f }, { 400.0f, 300.0f }, 3.0f)),
     m_friendButton(createCenteredButton(m_resources.font, "WITH A FRIEND", 18, { 200.0f, 44.0f }, { 400.0f, 395.0f }, 2.0f)),
+    m_onlineButton(createCenteredButton(m_resources.font, "ONLINE", 18, { 200.0f, 44.0f }, { 400.0f, 460.0f }, 2.0f)),
     m_levelMap(m_resources, m_progress),
     m_chestScreen(m_resources),
     m_garageScreen(m_resources),
     m_setupMenu(m_resources),
+    m_onlineMenu(m_resources),
+    m_lobby(m_resources),
     m_intro(m_resources),
     m_pauseMenu(m_resources),
     m_resultPanel(m_resources),
@@ -89,6 +96,7 @@ void Game::run() {
         m_mousePos = m_window.mapPixelToCoords(sf::Mouse::getPosition(m_window), m_view);
 
         handleEvents();
+        updateOnline();
         m_levelMap.update();            // мапа живе завжди, навіть коли на екрані гараж, меню чи бій
         if (m_state == GameState::PLAYING) {
             updateBattle();
@@ -130,7 +138,16 @@ void Game::handleEvents() {
             }
         }
         else if (const auto* keyPress = event->getIf<sf::Event::KeyPressed>()) {
-            handleKey(keyPress->code);
+            bool isPaste = keyPress->control && keyPress->code == sf::Keyboard::Key::V;
+            if (isPaste && m_state == GameState::ONLINE_MENU) {
+                m_onlineMenu.paste(sf::Clipboard::getString().toAnsiString());
+            }
+            else {
+                handleKey(keyPress->code);
+            }
+        }
+        else if (const auto* text = event->getIf<sf::Event::TextEntered>()) {
+            if (m_state == GameState::ONLINE_MENU) m_onlineMenu.typeCharacter(text->unicode);
         }
     }
 }
@@ -157,10 +174,20 @@ void Game::handleResize(sf::Vector2u windowSize) {
     m_field = sf::FloatRect(center - fieldSize / 2.0f, fieldSize);
     m_view = sf::View(m_field);
 
+    // Через мережу поле має бути в обох однакове, хоч монітори й різні.
+    // Якщо воно іншої форми, ніж вікно, з боків лишаються чорні смуги (drawFieldEdges)
+    if (m_mode == GameMode::ONLINE) {
+        m_field = sf::FloatRect(center - ONLINE_FIELD / 2.0f, ONLINE_FIELD);
+        float scale = std::max(ONLINE_FIELD.x / fieldSize.x, ONLINE_FIELD.y / fieldSize.y);
+        m_view = sf::View(center, fieldSize * scale);
+    }
+
     m_levelMap.setField(m_field);
     m_chestScreen.setField(m_field);
     m_garageScreen.setField(m_field);
     m_setupMenu.setField(m_field);
+    m_onlineMenu.setField(m_field);
+    m_lobby.setField(m_field);
     m_intro.setField(m_field);
     m_pauseMenu.setField(m_field);
     m_resultPanel.setField(m_field);
@@ -196,6 +223,18 @@ void Game::handleClick() {
         else if (m_friendButton.contains(m_mousePos)) {
             m_state = GameState::SETUP;
         }
+        else if (m_onlineButton.contains(m_mousePos)) {
+            m_onlineMenu.showChoice();
+            m_state = GameState::ONLINE_MENU;
+        }
+        break;
+
+    case GameState::ONLINE_MENU:
+        handleOnlineMenuClick();
+        break;
+
+    case GameState::LOBBY:
+        handleLobbyClick();
         break;
 
     case GameState::LEVEL_MAP:
@@ -251,7 +290,10 @@ void Game::handleBattleClick() {
         auto action = m_pauseMenu.handleClick(m_mousePos);
         if (action == PauseAction::CONTINUE) setPaused(false);
         if (action == PauseAction::RESTART) startMatch(m_mode);
-        if (action == PauseAction::EXIT) exitBattle();
+        if (action == PauseAction::EXIT) {
+            if (m_mode == GameMode::ONLINE) leaveOnline();
+            else exitBattle();
+        }
         return;
     }
 
@@ -274,6 +316,9 @@ void Game::pressNextButton() {
     if (isMatchOver()) {
         pressResultButton(ResultButton::MAIN);
     }
+    else if (isOnlineGuest()) {
+        m_link.send(createPacket(MessageType::NEXT_ROUND));     // раунд починає господар
+    }
     else {
         startRound();
     }
@@ -283,6 +328,11 @@ void Game::pressNextButton() {
 // Друга кнопка - навпаки
 void Game::pressResultButton(ResultButton button) {
     bool isMain = button == ResultButton::MAIN;
+    if (m_mode == GameMode::ONLINE) {
+        if (isMain) openLobby();
+        else leaveOnline();
+        return;
+    }
     if (isMain == isLevelWon()) {
         exitBattle();
     }
@@ -294,6 +344,9 @@ void Game::pressResultButton(ResultButton button) {
 void Game::handleKey(sf::Keyboard::Key key) {
     if (m_state == GameState::GARAGE && key == sf::Keyboard::Key::Escape) {
         m_state = GameState::LEVEL_MAP;
+    }
+    if (m_state == GameState::ONLINE_MENU && key == sf::Keyboard::Key::Enter && m_onlineMenu.isTyping()) {
+        joinOnline();
     }
     if (m_state != GameState::PLAYING) return;
 
@@ -310,7 +363,7 @@ void Game::handleKey(sf::Keyboard::Key key) {
 
     if (m_intro.isActive()) {
         // Enter пропускає заставку, решта клавіш поки не діє
-        if (key == sf::Keyboard::Key::Enter) {
+        if (key == sf::Keyboard::Key::Enter && m_mode != GameMode::ONLINE) {
             m_intro.skip();
             placeTanksForIntro();
         }
@@ -318,7 +371,8 @@ void Game::handleKey(sf::Keyboard::Key key) {
     }
 
     if (key == m_controls1.laserToggle) {
-        m_player1.toggleLaser();
+        if (isOnlineGuest()) m_togglesLaser = true;     // приціл перемкне господар
+        else m_player1.toggleLaser();
     }
     if (m_mode == GameMode::TWO_PLAYERS && key == m_controls2.laserToggle) {
         m_player2.toggleLaser();
@@ -344,6 +398,7 @@ void Game::startMatch(GameMode mode) {
         m_map = createMap(m_setupMenu.getMap());
         m_pauseMenu.setExitLabel("MENU");
     }
+    m_pauseMenu.setOnline(false);
 
     m_fireGround.reset(m_map);
     m_electricGround.reset(m_map);
@@ -371,6 +426,13 @@ void Game::startRound() {
 
     startIntro();
     placeTanksForIntro();
+
+    if (isOnlineHost()) {
+        m_remoteInput.reset();
+        sf::Packet packet = createPacket(MessageType::START_ROUND);
+        packet << StartRoundMessage{ static_cast<std::uint32_t>(m_wins1), static_cast<std::uint32_t>(m_wins2) };
+        m_link.send(packet);
+    }
 }
 
 // Готує написи на табличці
@@ -417,6 +479,8 @@ bool Game::canPause() const {
 void Game::setPaused(bool isPaused) {
     m_isPaused = isPaused;
     m_mouseControl.reset();
+    if (m_mode == GameMode::ONLINE) return;     // меню відкрите, але бій триває
+
     if (isPaused) {
         m_player1.pauseSounds();
         m_player2.pauseSounds();
@@ -438,6 +502,10 @@ void Game::updateScoreText() {
 }
 
 std::string Game::getPlayerName(int player) const {
+    if (m_mode == GameMode::ONLINE) {
+        int me = m_link.isHost() ? 1 : 2;
+        return player == me ? "YOU" : "FRIEND";
+    }
     if (player == 1) return "PLAYER 1";
     if (m_mode == GameMode::TWO_PLAYERS) return "PLAYER 2";
     return isBossFight() ? "BOSS" : "BOT";
@@ -481,7 +549,8 @@ void Game::exitBattle() {
 }
 
 void Game::updateBattle() {
-    if (m_isPaused) return;     // нічого не оновлюємо - усе завмерло
+    bool isOnline = m_mode == GameMode::ONLINE;
+    if (m_isPaused && !isOnline) return;    // нічого не оновлюємо - усе завмерло
 
     bool wasIntro = m_intro.isActive();
     m_intro.update();           // і після початку бою: ще мить видно FIGHT!
@@ -490,18 +559,27 @@ void Game::updateBattle() {
         updateHazards();           // вогонь на карті живе вже під час заставки
         return;
     }
+    if (isOnlineGuest()) {
+        updateGuestBattle();
+        return;
+    }
 
     checkWinner();
     updateNextRound();
+    if (isOnline && m_intro.isActive()) return;     // щойно почався новий раунд, стан старого вже не надсилаємо
     if (isMatchOver()) m_resultPanel.update();
 
-    TankInput input1 = readKeyboard(m_controls1);
-    m_mouseControl.addTo(input1);
+    TankInput input1 = readMyInput();
     m_player1.update(input1, m_map.obstacles, m_field, m_player2);
 
     TankInput input2;
     if (m_mode == GameMode::CAMPAIGN) {
         input2 = m_bot.decide(m_player2, m_player1, m_map, m_field);
+    }
+    else if (isOnline) {
+        InputMessage message = m_remoteInput.take();
+        if (message.togglesLaser) m_player2.toggleLaser();
+        input2 = message.input;
     }
     else {
         input2 = readKeyboard(m_controls2);
@@ -515,6 +593,7 @@ void Game::updateBattle() {
     handleBulletHits(m_player2, m_player1);
 
     updateHazards();
+    if (isOnline) sendSnapshot();
 }
 
 // Під час заставки і після кінця раунду вогонь горить, а струм б'є, але не ранить
@@ -559,12 +638,14 @@ void Game::setWinner(int winner) {
         showResult();
     }
     else {
-        m_winText.setString(getPlayerName(winner) + " WINS THE ROUND");
+        std::string name = getPlayerName(winner);
+        m_winText.setString(name + (name == "YOU" ? " WIN" : " WINS") + " THE ROUND");
         centerOrigin(m_winText);
     }
 
     // Звук перемоги - лише за виграний матч. Програний ботові матч звучить як звичайний раунд
-    bool isMatchLost = m_mode == GameMode::CAMPAIGN && winner == 2;
+    bool isMatchLost = (m_mode == GameMode::CAMPAIGN && winner == 2)
+        || (m_mode == GameMode::ONLINE && getPlayerName(winner) != "YOU");
     if (isMatchOver() && !isMatchLost) {
         m_matchWinSound.play();
     }
@@ -581,7 +662,10 @@ void Game::showResult() {
     const sf::Color red(235, 70, 50);
     std::string score = std::to_string(m_wins1) + " : " + std::to_string(m_wins2);
 
-    if (m_mode == GameMode::TWO_PLAYERS) {
+    if (m_mode == GameMode::ONLINE) {
+        showOnlineResult();
+    }
+    else if (m_mode == GameMode::TWO_PLAYERS) {
         m_resultPanel.show(getPlayerName(m_winner) + " WINS", gold, "Rounds " + score, "PLAY AGAIN", "MENU");
     }
     else if (isLevelWon()) {
@@ -615,7 +699,7 @@ void Game::updateNextRound() {
     if (m_winner == 0 || isMatchOver()) return;
 
     m_nextRoundTime -= FRAME_TIME;
-    if (m_nextRoundTime <= 0.0f) {
+    if (m_nextRoundTime <= 0.0f && !isOnlineGuest()) {
         startRound();
     }
     else {
@@ -625,7 +709,7 @@ void Game::updateNextRound() {
 
 void Game::updateNextButton() {
     // ceil округлює вгору: 2.3 секунди показуємо як 3
-    int seconds = static_cast<int>(std::ceil(m_nextRoundTime));
+    int seconds = std::max(static_cast<int>(std::ceil(m_nextRoundTime)), 0);
     m_nextButton.setLabel("NEXT ROUND (" + std::to_string(seconds) + ")");
 }
 
@@ -700,8 +784,15 @@ void Game::draw() {
     case GameState::SETUP:
         m_setupMenu.draw(m_window, m_mousePos, m_loadout1, m_loadout2);
         break;
+    case GameState::ONLINE_MENU:
+        m_onlineMenu.draw(m_window, m_mousePos);
+        break;
+    case GameState::LOBBY:
+        m_lobby.draw(m_window, m_mousePos, m_loadout1);
+        break;
     case GameState::PLAYING:
         drawBattle();
+        if (m_mode == GameMode::ONLINE) drawFieldEdges();
         break;
     }
 
@@ -716,6 +807,9 @@ void Game::drawMainMenu() {
 
     m_friendButton.updateHover(m_mousePos, sf::Color(80, 80, 80), sf::Color(110, 110, 110));
     m_friendButton.draw(m_window);
+
+    m_onlineButton.updateHover(m_mousePos, sf::Color(80, 80, 80), sf::Color(110, 110, 110));
+    m_onlineButton.draw(m_window);
 }
 
 void Game::drawBattle() {
@@ -809,10 +903,10 @@ void Game::drawBushes() {
         sprite.setScale(sf::Vector2f(1.0f, 1.0f) * (bush.radius * 2.0f / size.x));
         sprite.setPosition(bush.center);
 
-        // Проти бота свій кущ стає напівпрозорим, щоб гравець бачив себе.
-        // З другом екран спільний, тому там кущі ховають обох однаково
-        float distance = (m_player1.getPosition() - bush.center).length();
-        if (m_mode == GameMode::CAMPAIGN && distance < bush.radius) {
+        // Свій кущ стає напівпрозорим, щоб гравець бачив себе.
+        // Коли двоє грають за одним комп'ютером, екран спільний, тому там кущі ховають обох однаково
+        float distance = (getMyTank().getPosition() - bush.center).length();
+        if (m_mode != GameMode::TWO_PLAYERS && distance < bush.radius) {
             sprite.setColor(sf::Color(255, 255, 255, 120));
         }
         m_window.draw(sprite);

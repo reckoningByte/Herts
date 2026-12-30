@@ -59,6 +59,11 @@ public:
     void setField(const sf::FloatRect& field) { m_field = field; }
     void addPatch(sf::Vector2f position);
 
+    // Гра через мережу: у друга все на карті відбувається за годинником господаря
+    float getTime() const { return m_time; }
+    float getRoundTime() const { return m_roundTime; }
+    void setTime(float time, float roundTime);
+
     // canHurt = false після кінця раунду: вогонь горить далі, але вже не ранить
     void update(Tank& first, Tank& second, bool canHurt);
     void drawFloor(sf::RenderWindow& window) const;     // під танками

@@ -97,6 +97,13 @@ void FireGround::startRound() {
     m_roundTime = 0.0f;
 }
 
+void FireGround::setTime(float time, float roundTime) {
+    bool wasFlooding = isFlooding();
+    m_time = time;
+    m_roundTime = roundTime;
+    if (isFlooding() && !wasFlooding) m_floodSound.play();
+}
+
 bool FireGround::isFlooding() const {
     return m_canFlood && m_roundTime >= FLOOD_START;
 }

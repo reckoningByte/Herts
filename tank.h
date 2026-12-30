@@ -9,6 +9,7 @@
 #include "loadout.h"
 #include "map.h"
 #include "resources.h"
+#include "tank_state.h"
 
 // Іскра від влучання
 struct Spark {
@@ -116,6 +117,7 @@ private:
     float m_bulletSpeed = 10.0f;
     float m_shootCooldown = 0.0f;
     std::vector<Bullet> m_bullets;
+    unsigned int m_lastBulletId = 0;
     int m_revealTimer = 0;              // скільки ще кадрів постріл видає танк, що сховався в кущі
 
     // Перегрів дула (Classic, Laser). У вогнемета замість нього паливо, у Double - перезарядка
@@ -203,10 +205,12 @@ private:
     void setTurretTexture(const sf::Texture& texture, float originYFactor);
 
     // Рух
+    void drive(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy);
     void updateBodyRotation(const Obstacles& obstacles, const Tank& enemy);
     void updateTurretRotation();
     float updateNitro();
     void updateNitroAmount(bool hasMoved);
+    void updateNitroBar();
     void updateMovement(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy, float speed);
     void updateEngineSound(bool isMoving);
     void tryMove(sf::Vector2f offset, const Obstacles& obstacles, const Tank& enemy);
@@ -233,6 +237,7 @@ private:
     void updateChargeShot();
     void updateBarrelArcs();
     void updateArcs(const Obstacles& obstacles);
+    void updateBeam(const Bullet& bullet);
     void startLaserCharge();
     void shootLaser();
     void addBullet(sf::Vector2f position, const sf::Texture& texture, float speed, bool isBlinking = false,
@@ -242,7 +247,9 @@ private:
     void updateLaserColor(bool hitsEnemy);
 
     bool updateFlamethrower(const Obstacles& obstacles, Tank& enemy);
+    void startFlaming();
     void updateFlamePower(bool isBurning);
+    void updateFlameColor();
     sf::Vector2f getNozzle(const Obstacles& obstacles) const;
     void emitFlames(sf::Vector2f nozzle, float angleRad);
     bool burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad);
@@ -255,8 +262,14 @@ private:
     void updateSparks();
     void updateFlames(const Obstacles& obstacles);
     void updateBurning();
+    void addBurningFlame();
     void updateEmp();
+    void updateEmpEffects();
     void updateLaserFlicker();
+
+    // Гра через мережу (tank_online.cpp)
+    void applyBullets(const TankState& state, const Tank& enemy);
+    void addRemoteBullet(const BulletState& state);
 
     // Знищення танка
     void explode();
@@ -277,6 +290,8 @@ public:
     // Однакові для всіх танків. Відкриті, бо бот прораховує свій рух наперед за цими ж числами
     static constexpr float NITRO_FACTOR = 2.0f;             // у скільки разів нітро прискорює танк
     static constexpr float TURRET_ROTATION_SPEED = 3.5f;    // у градусах за кадр
+    static constexpr sf::Color NITRO_COLOR{ 0, 200, 255 };
+    static constexpr float MAX_BARREL_SMOKE = 1.8f;         // найдовше дуло вогнемета димить стільки секунд
 
     Tank(const Resources& resources, int playerNumber);
 
@@ -288,6 +303,15 @@ public:
     // field - межі поля бою, за які танк не може виїхати
     void update(const TankInput& input, const Obstacles& obstacles, const sf::FloatRect& field, Tank& enemy);
     void draw(sf::RenderWindow& window) const;
+
+    // Гра через мережу (tank_online.cpp). Господар надсилає getState(), а в друга танк нічого не вирішує:
+    // applyState() ставить його так, як порахував господар, а updateEffects() додає вогонь, іскри і звуки
+    TankState getState() const;
+    void applyState(const TankState& state, const Tank& enemy);
+    void updateEffects(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy, bool hasNewState);
+    // Лише їзда, без зброї: друг рухає свій танк відразу, не чекаючи відповіді господаря
+    void predict(const TankInput& input, const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy);
+
     void reset(sf::Vector2f startPosition);
 
     // Ставить танк напряму, без керування і перевірки стін: для заставки перед раундом

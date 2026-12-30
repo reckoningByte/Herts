@@ -10,6 +10,7 @@ private:
     float m_speed = 10.0f;
     float m_damage = 20.0f;
     int m_owner;
+    unsigned int m_id = 0;              // номер, за яким кулю впізнають у грі через мережу
     bool m_alive = true;
     float m_lifetime = 3.0f;
 
@@ -47,12 +48,18 @@ public:
     void setElectricity(float power) { m_electricity = power; }
     void makeBolt() { m_isBolt = true; }
     void destroy() { m_alive = false; }
+    void setId(unsigned int id) { m_id = id; }
+    void setPosition(sf::Vector2f position) { m_sprite.setPosition(position); }
 
     // drift - на скільки куля зсувається вбік за кадр, frames - скільки кадрів це триває
     void setPair(int pairId, sf::Vector2f drift, int frames);
     void breakPair() { m_pairId = 0; }
 
     bool isAlive() const { return m_alive; }
+    unsigned int getId() const { return m_id; }
+    float getAngle() const { return m_sprite.getRotation().asDegrees(); }
+    float getSpeed() const { return m_speed; }
+    float getElectricity() const { return m_electricity; }
     int getOwner() const { return m_owner; }
     float getDamage() const { return m_damage; }
     int getPairId() const { return m_pairId; }

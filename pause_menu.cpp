@@ -38,6 +38,12 @@ void PauseMenu::setField(const sf::FloatRect& field) {
     m_exitButton.setCenter(center + sf::Vector2f(0.0f, 86.0f));
 }
 
+void PauseMenu::setOnline(bool isOnline) {
+    m_isOnline = isOnline;
+    m_title.setString(isOnline ? "MENU" : "PAUSE");
+    centerOrigin(m_title);
+}
+
 // Точка всередині кола, якщо відстань до центру не більша за радіус
 bool PauseMenu::isPauseClicked(sf::Vector2f mousePos) const {
     return (mousePos - m_circle.getPosition()).length() <= PAUSE_RADIUS;
@@ -58,7 +64,7 @@ void PauseMenu::drawPauseButton(sf::RenderWindow& window, sf::Vector2f mousePos)
 
 std::optional<PauseAction> PauseMenu::handleClick(sf::Vector2f mousePos) const {
     if (m_continueButton.contains(mousePos)) return PauseAction::CONTINUE;
-    if (m_restartButton.contains(mousePos)) return PauseAction::RESTART;
+    if (!m_isOnline && m_restartButton.contains(mousePos)) return PauseAction::RESTART;
     if (m_exitButton.contains(mousePos)) return PauseAction::EXIT;
     return std::nullopt;
 }
@@ -77,6 +83,6 @@ void PauseMenu::draw(sf::RenderWindow& window, sf::Vector2f mousePos) {
     m_restartButton.updateHover(mousePos, GRAY, GRAY_HOVERED);
     m_exitButton.updateHover(mousePos, GRAY, GRAY_HOVERED);
     m_continueButton.draw(window);
-    m_restartButton.draw(window);
+    if (!m_isOnline) m_restartButton.draw(window);
     m_exitButton.draw(window);
 }

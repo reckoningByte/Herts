@@ -24,11 +24,14 @@ private:
     Button m_restartButton;
     Button m_exitButton;
     sf::FloatRect m_field;
+    bool m_isOnline = false;
 
 public:
     explicit PauseMenu(const Resources& resources);
 
     void setField(const sf::FloatRect& field);
+    // Через мережу бій не зупинити і не почати заново: лишаються тільки дві кнопки
+    void setOnline(bool isOnline);
     void setExitLabel(const std::string& label) { m_exitButton.setLabel(label); }
 
     bool isPauseClicked(sf::Vector2f mousePos) const;

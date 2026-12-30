@@ -29,6 +29,10 @@ public:
     // На початку кожного раунду: усі плити знову працюють
     void startRound(BattleMap& map);
 
+    // Гра через мережу: у друга струм вмикається за годинником господаря
+    float getTime() const { return m_time; }
+    void setTime(float time) { m_time = time; }
+
     // canHurt = false під час заставки і після кінця раунду: блискавки б'ють, але не ранять
     void update(BattleMap& map, Tank& first, Tank& second, bool canHurt);
     void drawFloor(sf::RenderWindow& window, const BattleMap& map) const;       // під танками

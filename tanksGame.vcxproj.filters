@@ -63,6 +63,27 @@
     <ClCompile Include="fire_boss.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="game_online.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="lobby_screen.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="net_link.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="net_messages.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="online_battle.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="online_menu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="tank_online.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="result_panel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -141,6 +162,24 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="fire_boss.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="lobby_screen.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="net_link.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="net_messages.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="online_battle.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="online_menu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="tank_state.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="result_panel.h">
