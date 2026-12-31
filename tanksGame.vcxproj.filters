@@ -15,201 +15,243 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp">
+    <ClCompile Include="Source\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="tank.cpp">
+    <ClCompile Include="Source\tank.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="bot.cpp">
+    <ClCompile Include="Source\bot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="bullet.cpp">
+    <ClCompile Include="Source\bullet.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="game.cpp">
+    <ClCompile Include="Source\game.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="levels.cpp">
+    <ClCompile Include="Source\levels.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="progress.cpp">
+    <ClCompile Include="Source\progress.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="steel.cpp">
+    <ClCompile Include="Source\steel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="round_intro.cpp">
+    <ClCompile Include="Source\round_intro.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="pause_menu.cpp">
+    <ClCompile Include="Source\pause_menu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="chest_screen.cpp">
+    <ClCompile Include="Source\chest_screen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="garage_screen.cpp">
+    <ClCompile Include="Source\garage_screen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="fire_ground.cpp">
+    <ClCompile Include="Source\fire_ground.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="electric_boss.cpp">
+    <ClCompile Include="Source\electric_boss.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="electric_ground.cpp">
+    <ClCompile Include="Source\electric_ground.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="fire_boss.cpp">
+    <ClCompile Include="Source\fire_boss.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="game_online.cpp">
+    <ClCompile Include="Source\animation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="lobby_screen.cpp">
+    <ClCompile Include="Source\loadout_animation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="net_link.cpp">
+    <ClCompile Include="Source\main_menu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="net_messages.cpp">
+    <ClCompile Include="Source\map_selector.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="online_battle.cpp">
+    <ClCompile Include="Source\menu_background.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="online_menu.cpp">
+    <ClCompile Include="Source\screen_transition.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="tank_online.cpp">
+    <ClCompile Include="Source\ui_sound.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="result_panel.cpp">
+    <ClCompile Include="Source\game_online.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="tank_picture.cpp">
+    <ClCompile Include="Source\lobby_screen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="mouse_control.cpp">
+    <ClCompile Include="Source\net_link.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="level_map.cpp">
+    <ClCompile Include="Source\net_messages.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="loadout.cpp">
+    <ClCompile Include="Source\online_battle.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="loadout_panel.cpp">
+    <ClCompile Include="Source\online_menu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="map.cpp">
+    <ClCompile Include="Source\tank_online.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="resources.cpp">
+    <ClCompile Include="Source\result_panel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="setup_menu.cpp">
+    <ClCompile Include="Source\tank_picture.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ui.cpp">
+    <ClCompile Include="Source\mouse_control.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\level_map.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\loadout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\loadout_panel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\map.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\resources.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\setup_menu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\ui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="tank.h">
+    <ClInclude Include="Source\tank.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="bot.h">
+    <ClInclude Include="Source\bot.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="bullet.h">
+    <ClInclude Include="Source\bullet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="config.h">
+    <ClInclude Include="Source\config.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="game.h">
+    <ClInclude Include="Source\game.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="levels.h">
+    <ClInclude Include="Source\levels.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="progress.h">
+    <ClInclude Include="Source\progress.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="steel.h">
+    <ClInclude Include="Source\steel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="round_intro.h">
+    <ClInclude Include="Source\round_intro.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="pause_menu.h">
+    <ClInclude Include="Source\pause_menu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="chest_screen.h">
+    <ClInclude Include="Source\chest_screen.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="garage_screen.h">
+    <ClInclude Include="Source\garage_screen.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="fire_ground.h">
+    <ClInclude Include="Source\fire_ground.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="electric_boss.h">
+    <ClInclude Include="Source\electric_boss.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="electric_ground.h">
+    <ClInclude Include="Source\electric_ground.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="fire_boss.h">
+    <ClInclude Include="Source\fire_boss.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="lobby_screen.h">
+    <ClInclude Include="Source\animation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="net_link.h">
+    <ClInclude Include="Source\loadout_animation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="net_messages.h">
+    <ClInclude Include="Source\main_menu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="online_battle.h">
+    <ClInclude Include="Source\map_selector.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="online_menu.h">
+    <ClInclude Include="Source\menu_background.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="tank_state.h">
+    <ClInclude Include="Source\screen_transition.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="result_panel.h">
+    <ClInclude Include="Source\ui_sound.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="tank_picture.h">
+    <ClInclude Include="Source\lobby_screen.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="mouse_control.h">
+    <ClInclude Include="Source\net_link.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="level_map.h">
+    <ClInclude Include="Source\net_messages.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="loadout.h">
+    <ClInclude Include="Source\online_battle.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="loadout_panel.h">
+    <ClInclude Include="Source\online_menu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="map.h">
+    <ClInclude Include="Source\tank_state.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="resources.h">
+    <ClInclude Include="Source\result_panel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="setup_menu.h">
+    <ClInclude Include="Source\tank_picture.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="ui.h">
+    <ClInclude Include="Source\mouse_control.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\level_map.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\loadout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\loadout_panel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\map.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\resources.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\setup_menu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\ui.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

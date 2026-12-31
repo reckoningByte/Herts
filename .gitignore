@@ -5,4 +5,6 @@ backup_before_refactor/
 *.dll
 *.ttf
 *.TTF
+!exo2.ttf
+!russo_one.ttf
 progress.txt

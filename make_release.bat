@@ -13,9 +13,7 @@ if not exist x64\Release\tanksGame.exe (
 if exist "%OUT%" rmdir /s /q "%OUT%"
 mkdir "%OUT%"
 copy /y x64\Release\tanksGame.exe "%OUT%\Herts.exe" >nul
-copy /y *.png "%OUT%" >nul
-copy /y *.wav "%OUT%" >nul
-copy /y arial.ttf "%OUT%" >nul
+for %%D in (Images Sounds Fonts) do xcopy /e /i /q /y %%D "%OUT%\%%D" >nul
 for %%M in (graphics window system audio network) do copy /y sfml-%%M-3.dll "%OUT%" >nul
 
 rem Visual C++ runtime, so the friend does not have to install it
