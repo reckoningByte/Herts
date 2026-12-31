@@ -21,8 +21,8 @@ namespace {
         std::uint8_t weapon = 0, version = 0, hull = 0, skin = 0;
         packet >> weapon >> version >> hull >> skin;
 
-        loadout.weapon = static_cast<WeaponType>(std::min<int>(weapon, static_cast<int>(WeaponType::LASER)));
-        loadout.version = version < getWeaponVersions(loadout.weapon).size() ? version : STANDARD;
+        loadout.weapon = static_cast<WeaponType>(std::min<int>(weapon, static_cast<int>(ALL_WEAPONS.size()) - 1));
+        loadout.version = hasWeaponVersion(loadout.weapon, version) ? version : STANDARD;
         loadout.hull = static_cast<HullType>(std::min<int>(hull, static_cast<int>(HullType::HEAVY)));
         loadout.skin = std::min<std::size_t>(skin, BLUE_SKIN);
         return packet;
@@ -41,7 +41,7 @@ namespace {
             << tank.nitro << tank.isNitroOn << tank.isNitroLocked << tank.empTimer
             << tank.shootCooldown << tank.reloadTime << tank.heat << tank.isOverheated
             << tank.isHoldingShot << tank.shotCharge << tank.isCharging << tank.isLaserSightActive
-            << tank.fuel << tank.isFlaming << tank.flamePower << tank.burnTimer;
+            << tank.fuel << tank.isFlaming << tank.flamePower << tank.burnTimer << tank.freeze << tank.isFarJet;
 
         packet << static_cast<std::uint32_t>(tank.bullets.size());
         for (const auto& bullet : tank.bullets) packet << bullet;
@@ -53,7 +53,7 @@ namespace {
             >> tank.nitro >> tank.isNitroOn >> tank.isNitroLocked >> tank.empTimer
             >> tank.shootCooldown >> tank.reloadTime >> tank.heat >> tank.isOverheated
             >> tank.isHoldingShot >> tank.shotCharge >> tank.isCharging >> tank.isLaserSightActive
-            >> tank.fuel >> tank.isFlaming >> tank.flamePower >> tank.burnTimer;
+            >> tank.fuel >> tank.isFlaming >> tank.flamePower >> tank.burnTimer >> tank.freeze >> tank.isFarJet;
 
         std::uint32_t count = 0;
         packet >> count;
@@ -111,14 +111,14 @@ sf::Packet& operator<<(sf::Packet& packet, const InputMessage& message) {
     const TankInput& input = message.input;
     return packet << message.number << input.up << input.down << input.left << input.right
         << input.turretLeft << input.turretRight << input.turretTurn << input.shoot << input.nitro
-        << message.togglesLaser;
+        << message.switchesMode;
 }
 
 sf::Packet& operator>>(sf::Packet& packet, InputMessage& message) {
     TankInput& input = message.input;
     packet >> message.number >> input.up >> input.down >> input.left >> input.right
         >> input.turretLeft >> input.turretRight >> input.turretTurn >> input.shoot >> input.nitro
-        >> message.togglesLaser;
+        >> message.switchesMode;
     if (!std::isfinite(input.turretTurn)) input.turretTurn = 0.0f;
     return packet;
 }

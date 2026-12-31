@@ -36,7 +36,7 @@ namespace {
         controls.turretRight = Key::E;
         controls.shoot = Key::Space;
         controls.nitro = Key::LShift;
-        controls.laserToggle = Key::T;
+        controls.switchMode = Key::T;
         return controls;
     }
 
@@ -51,7 +51,7 @@ namespace {
         controls.turretRight = Key::L;
         controls.shoot = Key::Period;
         controls.nitro = Key::RShift;
-        controls.laserToggle = Key::U;
+        controls.switchMode = Key::U;
         return controls;
     }
 }
@@ -150,6 +150,9 @@ void Game::handleEvents() {
             if (mousePress->button == sf::Mouse::Button::Left) {
                 handleClick();
             }
+            else if (mousePress->button == sf::Mouse::Button::Right && isFighting()) {
+                switchMyMode();
+            }
         }
         else if (const auto* mouseRelease = event->getIf<sf::Event::MouseButtonReleased>()) {
             if (mouseRelease->button == sf::Mouse::Button::Left) {
@@ -157,8 +160,7 @@ void Game::handleEvents() {
             }
         }
         else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>()) {
-            bool isFighting = m_state == GameState::PLAYING && !m_isPaused && !m_intro.isActive();
-            if (isFighting && wheel->wheel == sf::Mouse::Wheel::Vertical) {
+            if (isFighting() && wheel->wheel == sf::Mouse::Wheel::Vertical) {
                 m_mouseControl.turnWheel(wheel->delta);
             }
         }
@@ -450,13 +452,21 @@ void Game::handleKey(sf::Keyboard::Key key) {
         return;
     }
 
-    if (key == m_controls1.laserToggle) {
-        if (isOnlineGuest()) m_togglesLaser = true;     // приціл перемкне господар
-        else m_player1.toggleLaser();
+    if (key == m_controls1.switchMode) switchMyMode();
+    if (m_mode == GameMode::TWO_PLAYERS && key == m_controls2.switchMode) {
+        m_player2.switchMode();
     }
-    if (m_mode == GameMode::TWO_PLAYERS && key == m_controls2.laserToggle) {
-        m_player2.toggleLaser();
-    }
+}
+
+// Чи керує зараз гравець танком: не пауза, не заставка і не меню
+bool Game::isFighting() const {
+    return m_state == GameState::PLAYING && !m_isPaused && !m_intro.isActive() && !m_transition.isClosing();
+}
+
+// Приціл лазера або струмінь Dual Jet
+void Game::switchMyMode() {
+    if (isOnlineGuest()) m_switchesMode = true;     // перемкне господар
+    else m_player1.switchMode();
 }
 
 // --- ЛОГІКА БОЮ ---
@@ -660,7 +670,7 @@ void Game::updateBattle() {
     }
     else if (isOnline) {
         InputMessage message = m_remoteInput.take();
-        if (message.togglesLaser) m_player2.toggleLaser();
+        if (message.switchesMode) m_player2.switchMode();
         input2 = message.input;
     }
     else {
@@ -797,11 +807,8 @@ void Game::updateNextButton() {
 
 // Йдемо від кулі до кулі маленькими кроками: чи є на цьому відрізку танк
 void Game::handleArcHits(Tank& shooter, Tank& target) {
-    // Трохи більший за танк прямокутник, бо кулі мають свій розмір
-    sf::FloatRect bounds = target.getBounds();
-    const sf::Vector2f margin(6.0f, 6.0f);
-    bounds.position -= margin;
-    bounds.size += margin * 2.0f;
+    const OrientedBox body = target.getShape();
+    const float bulletRadius = 6.0f;
 
     for (auto [first, second] : shooter.getArcs()) {
         sf::Vector2f start = first->getPosition();
@@ -810,7 +817,7 @@ void Game::handleArcHits(Tank& shooter, Tank& target) {
 
         for (int i = 0; i <= count; ++i) {
             sf::Vector2f point = start + line * (static_cast<float>(i) / static_cast<float>(count));
-            if (!bounds.contains(point)) continue;
+            if (!body.contains(point, bulletRadius)) continue;
 
             // Після перемоги блискавки, що ще летять, уже не ранять
             if (m_winner == 0) {
@@ -829,7 +836,7 @@ void Game::handleBulletHits(Tank& shooter, Tank& target) {
     for (auto& bullet : shooter.getBullets()) {
         if (!bullet.isAlive()) continue;
 
-        if (bullet.getBounds().findIntersection(target.getBounds())) {
+        if (touches(target.getShape(), bullet.getBounds())) {
             // Після перемоги кулі, що ще летять, уже не ранять
             bool isArmorHit = false;
             if (m_winner == 0) {
@@ -930,6 +937,7 @@ void Game::drawGround() {
     switch (m_map.theme) {
     case Theme::FIRE: plates.setColor(sf::Color(200, 160, 148)); break;
     case Theme::ELECTRIC: plates.setColor(sf::Color(150, 185, 215)); break;
+    case Theme::ICE: plates.setColor(sf::Color(175, 212, 240)); break;
     default: plates.setColor(sf::Color(215, 218, 225)); break;
     }
     m_window.draw(plates);
@@ -942,10 +950,11 @@ void Game::drawBlock(const sf::RectangleShape& block) {
     sf::Vector2f position = block.getPosition();
     sf::Vector2f size = block.getSize();
 
-    // Світла смуга зверху і темна знизу: блок здається об'ємним
-    sf::RectangleShape edge({ size.x, 4.0f });
+    // Світла смуга зверху і темна знизу: блок здається об'ємним. У холодильнику зверху лежить сніг
+    bool isIce = m_map.theme == Theme::ICE;
+    sf::RectangleShape edge({ size.x, isIce ? 8.0f : 4.0f });
     edge.setPosition(position);
-    edge.setFillColor(sf::Color(165, 172, 180));
+    edge.setFillColor(isIce ? sf::Color(236, 246, 255) : sf::Color(165, 172, 180));
     m_window.draw(edge);
     edge.setPosition({ position.x, position.y + size.y - 4.0f });
     edge.setFillColor(sf::Color(55, 59, 65));

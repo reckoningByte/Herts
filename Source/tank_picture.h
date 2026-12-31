@@ -12,7 +12,7 @@
 void drawBodyPicture(sf::RenderWindow& window, const Resources& resources, HullType hull, std::size_t skin,
     sf::Vector2f center, float scale);
 
-void drawTurretPicture(sf::RenderWindow& window, const Resources& resources, WeaponType weapon,
+void drawTurretPicture(sf::RenderWindow& window, const Resources& resources, WeaponType weapon, std::size_t version,
     sf::Vector2f center, float scale, sf::Angle rotation = sf::Angle::Zero);
 
 // Зібраний танк. zoom - у скільки разів він більший, ніж у бою

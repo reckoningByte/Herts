@@ -12,23 +12,23 @@ void RemoteInput::reset() {
     if (!m_queue.empty()) m_last.number = m_queue.back().number;
     m_queue.clear();
     m_last.input = TankInput{};
-    m_last.togglesLaser = false;
+    m_last.switchesMode = false;
 }
 
 InputMessage RemoteInput::take() {
-    m_last.togglesLaser = false;
+    m_last.switchesMode = false;
     m_last.input.turretTurn = 0.0f;     // клавішу можуть тримати далі, а клацання колеса було одне
     if (m_queue.empty()) return m_last;
 
     // Зайві кадри пропускаємо, але перемикання лазера з них не губимо
-    bool togglesLaser = false;
+    bool switchesMode = false;
     do {
         m_last = m_queue.front();
         m_queue.pop_front();
-        togglesLaser = togglesLaser != m_last.togglesLaser;
+        switchesMode = switchesMode != m_last.switchesMode;
     } while (m_queue.size() >= MAX_INPUTS);
 
-    m_last.togglesLaser = togglesLaser;
+    m_last.switchesMode = switchesMode;
     return m_last;
 }
 

@@ -30,6 +30,12 @@ public:
     sf::Texture doubleTurret;
     sf::Texture flameTurret;
     sf::Texture laserTurret;
+    sf::Texture freezerTurret;
+    sf::Texture dualFreezerTurret;      // уся вежа для меню: щелепи розкриті
+    sf::Texture dualFreezerBarrel;      // а в бою вона складається з частин: дуло,
+    sf::Texture freezerJaw;             // дві щелепи
+    sf::Texture freezerTube;            // і трубка, що висувається
+    sf::Texture iceCrust;               // крига, що вкриває замерзлий танк
     sf::Texture armor;                  // плити спереду корпусу, носом донизу
     sf::Texture bush;
     sf::Texture bullet;
@@ -75,6 +81,11 @@ public:
     sf::SoundBuffer flameStart;
     sf::SoundBuffer flameLoop;
     sf::SoundBuffer flameStop;
+    sf::SoundBuffer freezerStart;
+    sf::SoundBuffer freezerLoop;
+    sf::SoundBuffer freezerStop;
+    sf::SoundBuffer freezerSwitch;      // дуло перемикається на інший струмінь
+    sf::SoundBuffer iceCrack;           // танк щойно замерз повністю
     sf::SoundBuffer zap;                // паркан, плита або блискавка
     sf::SoundBuffer roundEnd;           // кінець раунду, хто б не переміг
     sf::SoundBuffer matchWin;           // виграно весь матч
@@ -86,7 +97,7 @@ public:
     Resources();
 
     const sf::Texture& getBody(HullType hull, std::size_t skin) const;
-    const sf::Texture& getTurret(WeaponType weapon) const;
+    const sf::Texture& getTurret(WeaponType weapon, std::size_t version = STANDARD) const;
 
     // Спрайти і звуки посилаються саме на цей об'єкт, тому копіювати його не можна
     Resources(const Resources&) = delete;

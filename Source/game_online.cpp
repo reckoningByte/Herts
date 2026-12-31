@@ -177,7 +177,7 @@ void Game::handleMessage(sf::Packet& packet) {
         updateScoreText();
         m_snapshots.reset();
         m_sentInputs.clear();
-        m_togglesLaser = false;
+        m_switchesMode = false;
         startRound();
         break;
     }
@@ -272,8 +272,8 @@ void Game::sendSnapshot() {
 
 // Кадр бою на комп'ютері друга
 void Game::updateGuestBattle() {
-    InputMessage message{ ++m_inputNumber, readMyInput(), m_togglesLaser };
-    m_togglesLaser = false;
+    InputMessage message{ ++m_inputNumber, readMyInput(), m_switchesMode };
+    m_switchesMode = false;
     sf::Packet packet = createPacket(MessageType::INPUT);
     packet << message;
     m_link.send(packet);

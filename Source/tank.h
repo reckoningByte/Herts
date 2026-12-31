@@ -8,6 +8,7 @@
 #include "bullet.h"
 #include "loadout.h"
 #include "map.h"
+#include "oriented_box.h"
 #include "resources.h"
 #include "tank_state.h"
 
@@ -20,7 +21,7 @@ struct Spark {
     sf::Color color;
 };
 
-// Частинка вогню або диму: для вогнемета, вибуху і згорілого танка
+// Частинка вогню, холоду або диму: для вогнемета, фрізера, вибуху і згорілого танка
 struct FlameParticle {
     sf::Vector2f position;
     sf::Vector2f velocity;
@@ -30,6 +31,7 @@ struct FlameParticle {
     sf::Color color;
     bool isSmoke = false;               // дим одразу сірий, а вогонь сіріє наприкінці
     float growth = 0.0f;                // на скільки пікселів за секунду росте клубок диму
+    bool isFrost = false;               // холодна мла: колір не змінюється, лише тане
     bool stopsAtWalls = false;          // струмінь вогнемета гасне об стіну, а вибух і дим ні
 };
 
@@ -38,6 +40,15 @@ struct EmpArc {
     sf::Vector2f start;                 // обидві точки - відносно центру танка
     sf::Vector2f end;
     int framesLeft;
+};
+
+// Форма струменя вогнемета чи фрізера
+struct JetShape {
+    float length;                       // від дула до краю ворожого танка
+    float spread;                       // на стільки радіан розходиться в кожен бік
+    float freezeDamage;                 // шкода за кадр. Лише для фрізера: у вогнемета вона росте
+    float freezePower;                  // наскільки сильно морозить: 1 - повністю, 0.5 - удвічі слабше
+    float fuelUse;                      // скільки палива зі 100 згорає за кадр
 };
 
 struct TankControls {
@@ -49,7 +60,7 @@ struct TankControls {
     sf::Keyboard::Key turretRight;
     sf::Keyboard::Key shoot;
     sf::Keyboard::Key nitro;
-    sf::Keyboard::Key laserToggle;
+    sf::Keyboard::Key switchMode;       // приціл лазера або режим Dual Jet
 };
 
 // Які дії танк виконує в цьому кадрі. Для людини їх дає клавіатура, для бота - клас Bot
@@ -176,8 +187,16 @@ private:
     float m_flameHoldTimer = 0.0f;      // скільки ще секунд дуло тримає розігрів без ворога
     std::vector<FlameParticle> m_flames;
 
+    // Dual Jet
+    bool m_isFarJet = false;            // який режим вибрано
+    float m_nozzle = 0.0f;              // положення щелеп: 0 - розкриті (ближній), 1 - стиснуті (дальній)
+
     float m_burnTimer = 0.0f;           // скільки ще секунд цей танк горить сам (від Afterburn)
     bool m_isUnderFlame = false;        // струмінь ще на ньому: ранить він, а не підпал
+
+    // Дія чужого фрізера на цей танк
+    float m_freeze = 0.0f;              // наскільки замерз: від 0 до 1. Що більше, то повільніший
+    float m_freezeHold = 0.0f;          // скільки ще секунд не почне відтавати
 
     std::vector<Spark> m_sparks;
     int m_smokeTimer = 0;               // через скільки кадрів згорілий танк випустить дим
@@ -191,6 +210,8 @@ private:
     sf::Sound m_flameStartSound;
     sf::Sound m_flameLoopSound;
     sf::Sound m_flameStopSound;
+    sf::Sound m_iceCrackSound;
+    sf::Sound m_jetSwitchSound;
     sf::Sound m_sparkySound;
     sf::Sound m_shotChargeSound;
 
@@ -199,6 +220,7 @@ private:
     std::vector<sf::Sound*> getSounds();
     void setupBars();
     void setupLaser();
+    void toggleLaser();
     void setWeapon(WeaponType type);
     float getTurretSize() const;
     void setBodyTexture(const sf::Texture& texture);
@@ -231,8 +253,9 @@ private:
     void updateBurst();
     bool usesBurst() const { return m_weapon == WeaponType::CLASSIC && m_version == BURST; }
     void shootAuto();
-    bool keepsHeat() const { return m_version == RED_HOT || m_version == INFERNO; }        // для вогнемета
-    bool ignitesEnemy() const { return m_version == AFTERBURN || m_version == INFERNO; }
+    bool isFlamethrower() const { return m_weapon == WeaponType::FLAMETHROWER; }
+    bool keepsHeat() const { return isFlamethrower() && (m_version == RED_HOT || m_version == INFERNO); }
+    bool ignitesEnemy() const { return isFlamethrower() && (m_version == AFTERBURN || m_version == INFERNO); }
     void shootDouble();
     void updateChargeShot();
     void updateBarrelArcs();
@@ -246,14 +269,20 @@ private:
     void updateLaserSight(const Obstacles& obstacles, const sf::FloatRect& field, const Tank& enemy);
     void updateLaserColor(bool hitsEnemy);
 
-    bool updateFlamethrower(const Obstacles& obstacles, Tank& enemy);
+    // Вогнемет і фрізер стріляють однаково - струменем. Різні лише колір і те, що стається з ворогом
+    bool updateJet(const Obstacles& obstacles, Tank& enemy);
+    JetShape getJet() const;
+    bool usesDualJet() const { return m_weapon == WeaponType::FREEZER && m_version == DUAL_JET; }
+    bool isNozzleMoving() const { return m_nozzle != (m_isFarJet ? 1.0f : 0.0f); }
+    void toggleJet();
+    void updateNozzle();
     void startFlaming();
     void updateFlamePower(bool isBurning);
     void updateFlameColor();
     sf::Vector2f getNozzle(const Obstacles& obstacles) const;
     void emitFlames(sf::Vector2f nozzle, float angleRad);
-    bool burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad);
-    bool flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect target, const Obstacles& obstacles) const;
+    bool hitWithJet(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad);
+    bool flameReaches(sf::Vector2f nozzle, float angleRad, const OrientedBox& target, const Obstacles& obstacles) const;
     void stopFlaming();
     void updateBarrelSmoke();
 
@@ -263,6 +292,8 @@ private:
     void updateFlames(const Obstacles& obstacles);
     void updateBurning();
     void addBurningFlame();
+    void updateFreeze();
+    void addColdMist();
     void updateEmp();
     void updateEmpEffects();
     void updateLaserFlicker();
@@ -283,6 +314,8 @@ private:
     void drawFlames(sf::RenderWindow& window, bool isSmoke) const;
     void drawBeamTrail(sf::RenderWindow& window) const;
     void drawBarrelArcs(sf::RenderWindow& window) const;
+    void drawTurret(sf::RenderWindow& window) const;
+    void drawIce(sf::RenderWindow& window) const;
     void drawArmor(sf::RenderWindow& window) const;
     void drawSparks(sf::RenderWindow& window) const;
 
@@ -325,7 +358,7 @@ public:
     void setPower(float speedFactor, float reloadFactor);
     void heal(float amount);
     void setTint(sf::Color color) { m_bodySprite.setColor(color); }
-    void toggleLaser();
+    void switchMode();                      // вмикає і вимикає приціл лазера або міняє струмінь Dual Jet
     void takeDamage(float damage);
     // Влучила куля, що летіла в напрямку direction. Повертає true, якщо її прийняли плити
     bool takeBullet(float damage, sf::Vector2f direction);
@@ -333,6 +366,7 @@ public:
     bool shock(float seconds);              // сповільнює, як EMP. false, якщо ця дія вже триває
     void ignite(float seconds);             // підпалює. Повторно - оновлює час, а не додає
     void extinguish() { m_burnTimer = 0.0f; }
+    void freeze(float power);               // ще один кадр під холодним струменем
     void createSparks(sf::Vector2f position, sf::Color color, int count = 8);
     void stopSounds();
     void pauseSounds();
@@ -344,7 +378,11 @@ public:
     float getHealthPart() const { return m_hp / m_hull.maxHp; }     // 1 - цілий, 0 - знищений
     float getDamage() const { return m_damage; }
     WeaponType getWeapon() const { return m_weapon; }
+    bool usesJet() const { return isFlamethrower() || m_weapon == WeaponType::FREEZER; }
+    // Рівний прямокутник навколо танка. Під кутом він більший за сам танк, тому влучання
+    // й зіткнення рахуємо за getShape()
     sf::FloatRect getBounds() const { return m_bodySprite.getGlobalBounds(); }
+    OrientedBox getShape() const { return { getPosition(), getBodySize(), getBodyRotation() }; }
     std::vector<Bullet>& getBullets() { return m_bullets; }
     const std::vector<Bullet>& getBullets() const { return m_bullets; }
 
@@ -360,19 +398,19 @@ public:
     float getNitroRange() const;            // скільки пікселів проїде на нітро, яке лишилося
     float getHealth() const { return m_hp; }
     bool isShocked() const { return m_empTimer > 0.0f; }      // сповільнений через EMP або плиту
-    float getSpeed() const;                 // без нітро, але з дією EMP
+    float getSpeed() const;                 // без нітро, але з дією EMP і криги
     bool usesChargeShot() const { return m_weapon == WeaponType::DOUBLE && m_version == CHARGE_SHOT; }
     float getShotCharge() const { return m_shotCharge; }       // натяг Charge Shot від 0 до 1
     bool usesEmp() const { return m_weapon == WeaponType::DOUBLE && m_version == EMP; }
     float getBodyRotationSpeed() const { return m_hull.rotationSpeed; }
     float getShotSpeed() const;             // швидкість кулі вибраної зброї
-    float getFlameReach() const;            // як далеко дістає вогнемет
-    bool canFlameHit(sf::FloatRect target, const Obstacles& obstacles) const;
+    float getFlameReach() const;            // як далеко дістає струмінь
+    bool canFlameHit(const OrientedBox& target, const Obstacles& obstacles) const;
     bool isCharging() const { return m_isCharging; }
     bool hasShotRecently() const { return m_revealTimer > 0; }
     bool isReadyToShoot() const { return m_shootCooldown <= 1.0f && !m_isCharging && !m_isOverheated; }
     bool usesAuto() const { return m_weapon == WeaponType::CLASSIC && m_version == AUTO; }
-    float getFuelPart() const { return m_fuel / m_maxFuel; }     // паливо вогнемета від 0 до 1
+    float getFuelPart() const { return m_fuel / m_maxFuel; }     // паливо струменя від 0 до 1
     float getHeatPart() const;              // розігрів дула від 0 до 1
     bool willOverheat() const;              // чи перегріє дуло наступний постріл
 };

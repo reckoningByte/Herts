@@ -7,9 +7,6 @@
 #include <cmath>
 
 namespace {
-    const std::array<WeaponType, 4> WEAPONS = {
-        WeaponType::CLASSIC, WeaponType::DOUBLE, WeaponType::FLAMETHROWER, WeaponType::LASER
-    };
     const std::array<HullType, HULL_COUNT> HULLS = { HullType::TURBO, HullType::MEDIUM, HullType::HEAVY };
     const std::size_t VERSION_COUNT = 3;    // рядків у таблиці дул
 
@@ -19,9 +16,10 @@ namespace {
     const float PREVIEW_CENTER = PREVIEW_POSITION.x + PREVIEW_SIZE.x / 2.0f;
 
     const sf::Vector2f GRID_POSITION(282.0f, 110.0f);
-    const sf::Vector2f WEAPON_SIZE(116.0f, 90.0f);
+    const sf::Vector2f WEAPON_SIZE(92.0f, 90.0f);
     const sf::Vector2f HULL_SIZE(157.0f, 112.0f);
     const float HULLS_Y = 464.0f;
+    const float WEAPON_GAP = 9.0f;
     const float GAP = 12.0f;
     const float ROW_GAP = 10.0f;
 
@@ -34,7 +32,7 @@ GarageScreen::GarageScreen(const Resources& resources)
     : m_resources(resources),
     m_title(createText(resources.titleFont, "GARAGE", 28, { 0.0f, 0.0f }, LIGHT)),
     m_backButton(resources.titleFont, "BACK", 16, sf::Vector2f(104.0f, 36.0f)),
-    m_weaponTiles(WEAPONS.size() * VERSION_COUNT),
+    m_weaponTiles(ALL_WEAPONS.size() * VERSION_COUNT),
     m_hullTiles(HULLS.size()),
     m_skinTiles(resources.skins.size())
 {
@@ -53,7 +51,7 @@ void GarageScreen::update() {
 }
 
 sf::FloatRect GarageScreen::weaponTile(std::size_t column, std::size_t version) const {
-    sf::Vector2f offset((WEAPON_SIZE.x + GAP) * static_cast<float>(column),
+    sf::Vector2f offset((WEAPON_SIZE.x + WEAPON_GAP) * static_cast<float>(column),
         (WEAPON_SIZE.y + ROW_GAP) * static_cast<float>(version));
     return { GRID_POSITION + offset, WEAPON_SIZE };
 }
@@ -78,12 +76,12 @@ void GarageScreen::handleClick(sf::Vector2f mousePos, Loadout& loadout) {
         return true;
     };
 
-    for (std::size_t column = 0; column < WEAPONS.size(); ++column) {
+    for (std::size_t column = 0; column < ALL_WEAPONS.size(); ++column) {
         // Клітинки версій, яких ще немає, не натискаються
-        std::size_t count = getWeaponVersions(WEAPONS[column]).size();
+        std::size_t count = getWeaponVersions(ALL_WEAPONS[column]).size();
         for (std::size_t version = 0; version < count; ++version) {
-            if (isClicked(weaponTile(column, version))) {
-                loadout.weapon = WEAPONS[column];
+            if (hasWeaponVersion(ALL_WEAPONS[column], version) && isClicked(weaponTile(column, version))) {
+                loadout.weapon = ALL_WEAPONS[column];
                 loadout.version = version;
             }
         }
@@ -172,19 +170,22 @@ void GarageScreen::drawStat(sf::RenderWindow& window, const std::string& name, f
 }
 
 void GarageScreen::drawWeapons(sf::RenderWindow& window, sf::Vector2f mousePos, const Loadout& loadout) {
-    for (std::size_t column = 0; column < WEAPONS.size(); ++column) {
-        WeaponType weapon = WEAPONS[column];
+    for (std::size_t column = 0; column < ALL_WEAPONS.size(); ++column) {
+        WeaponType weapon = ALL_WEAPONS[column];
         const auto& versions = getWeaponVersions(weapon);
 
         sf::FloatRect first = weaponTile(column, 0);
-        drawLabel(window, getWeaponName(weapon), 14, { first.getCenter().x, first.position.y - 14.0f }, LIGHT, true);
+        drawLabel(window, getWeaponName(weapon), 12, { first.getCenter().x, first.position.y - 14.0f }, LIGHT, true);
 
         for (std::size_t version = 0; version < VERSION_COUNT; ++version) {
-            Tile& state = m_weaponTiles[version * WEAPONS.size() + column];
+            Tile& state = m_weaponTiles[version * ALL_WEAPONS.size() + column];
             sf::FloatRect tile = weaponTile(column, version);
             sf::Vector2f center = tile.getCenter();
 
-            if (version >= versions.size()) {
+            if (!hasWeaponVersion(weapon, version)) {
+                // Лазер унікальний, інших версій у нього не буде
+                if (weapon == WeaponType::LASER) break;
+
                 // Цю версію ще не придумали
                 drawTile(window, state, tile);
                 drawSprite(window, m_resources.lock, center - sf::Vector2f(0.0f, 8.0f), 0.42f, sf::Color(95, 98, 105));
@@ -197,7 +198,7 @@ void GarageScreen::drawWeapons(sf::RenderWindow& window, sf::Vector2f mousePos, 
             drawTile(window, state, tile);
 
             // Дуло лежить стволом праворуч, а під мишею трохи більшає
-            drawTurretPicture(window, m_resources, weapon, center, 0.36f * state.getScale(), sf::degrees(90.0f));
+            drawTurretPicture(window, m_resources, weapon, version, center, 0.31f * state.getScale(), sf::degrees(90.0f));
 
             drawStars(window, { center.x, tile.position.y + 16.0f }, version, 8.0f);
             drawLabel(window, versions[version], 12, { center.x, tile.position.y + tile.size.y - 14.0f },

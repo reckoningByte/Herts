@@ -1,13 +1,11 @@
 #include "loadout_panel.h"
+#include "steel.h"
 #include "tank_picture.h"
 #include "ui_sound.h"
 #include <array>
 
 namespace {
     // Порядок клітинок на панелі
-    const std::array<WeaponType, 4> WEAPONS = {
-        WeaponType::CLASSIC, WeaponType::DOUBLE, WeaponType::FLAMETHROWER, WeaponType::LASER
-    };
     const std::array<HullType, HULL_COUNT> HULLS = { HullType::TURBO, HullType::MEDIUM, HullType::HEAVY };
 
     const std::size_t MAX_VERSIONS = 3; // більше версій немає в жодного дула
@@ -29,7 +27,7 @@ LoadoutPanel::LoadoutPanel(const Resources& resources, const std::string& label,
     : m_resources(resources),
     m_label(createText(resources.titleFont, label, 18, { 0.0f, 0.0f }, mainColor)),
     m_mainColor(mainColor),
-    m_weaponTiles(WEAPONS.size()),
+    m_weaponTiles(ALL_WEAPONS.size()),
     m_versionTiles(MAX_VERSIONS),
     m_hullTiles(HULLS.size()),
     m_skinTiles(resources.skins.size())
@@ -42,7 +40,7 @@ void LoadoutPanel::setPosition(sf::Vector2f position) {
 }
 
 sf::FloatRect LoadoutPanel::weaponTile(std::size_t index) const {
-    return rowTile(m_position, index, WEAPONS.size(), 162.0f, 70.0f);
+    return rowTile(m_position, index, ALL_WEAPONS.size(), 162.0f, 70.0f);
 }
 
 // Скільки версій у дула, на стільки клітинок ділиться ряд
@@ -65,15 +63,15 @@ void LoadoutPanel::handleClick(sf::Vector2f mousePos, Loadout& loadout) const {
         return true;
     };
 
-    for (std::size_t i = 0; i < WEAPONS.size(); ++i) {
-        if (isClicked(weaponTile(i)) && loadout.weapon != WEAPONS[i]) {
-            loadout.weapon = WEAPONS[i];
+    for (std::size_t i = 0; i < ALL_WEAPONS.size(); ++i) {
+        if (isClicked(weaponTile(i)) && loadout.weapon != ALL_WEAPONS[i]) {
+            loadout.weapon = ALL_WEAPONS[i];
             loadout.version = STANDARD;     // у нового дула свої версії
         }
     }
     const std::size_t versionCount = getWeaponVersions(loadout.weapon).size();
     for (std::size_t i = 0; i < versionCount; ++i) {
-        if (isClicked(versionTile(i, versionCount))) loadout.version = i;
+        if (hasWeaponVersion(loadout.weapon, i) && isClicked(versionTile(i, versionCount))) loadout.version = i;
     }
     for (std::size_t i = 0; i < HULLS.size(); ++i) {
         if (isClicked(hullTile(i))) loadout.hull = HULLS[i];
@@ -94,11 +92,11 @@ void LoadoutPanel::draw(sf::RenderWindow& window, std::optional<sf::Vector2f> mo
 
     drawCaption(window, "Weapon: " + getWeaponName(loadout.weapon)
         + (loadout.version == STANDARD ? "" : " " + getWeaponVersions(loadout.weapon)[loadout.version]), 142.0f);
-    for (std::size_t i = 0; i < WEAPONS.size(); ++i) {
+    for (std::size_t i = 0; i < ALL_WEAPONS.size(); ++i) {
         sf::FloatRect area = weaponTile(i);
-        m_weaponTiles[i].update(mousePos && area.contains(*mousePos), WEAPONS[i] == loadout.weapon);
+        m_weaponTiles[i].update(mousePos && area.contains(*mousePos), ALL_WEAPONS[i] == loadout.weapon);
         m_weaponTiles[i].draw(window, area, m_mainColor);
-        drawTurretPicture(window, m_resources, WEAPONS[i], area.getCenter(), 0.24f * m_weaponTiles[i].getScale());
+        drawTurretPicture(window, m_resources, ALL_WEAPONS[i], STANDARD, area.getCenter(), 0.24f * m_weaponTiles[i].getScale());
     }
 
     drawVersions(window, mousePos, loadout);
@@ -128,13 +126,18 @@ void LoadoutPanel::drawVersions(sf::RenderWindow& window, std::optional<sf::Vect
     const std::size_t count = getWeaponVersions(loadout.weapon).size();
     for (std::size_t i = 0; i < count; ++i) {
         sf::FloatRect area = versionTile(i, count);
-        m_versionTiles[i].update(mousePos && area.contains(*mousePos), i == loadout.version);
+        bool isReady = hasWeaponVersion(loadout.weapon, i);
+        m_versionTiles[i].update(isReady && mousePos && area.contains(*mousePos), i == loadout.version);
         m_versionTiles[i].draw(window, area, m_mainColor);
+        if (!isReady) {
+            drawSprite(window, m_resources.lock, area.getCenter(), 0.2f, sf::Color(95, 98, 105));
+            continue;
+        }
 
         // Те саме дуло, а праворуч зірочки: одна або дві
         sf::Vector2f center = area.getCenter();
         float shift = 7.0f * static_cast<float>(i);
-        drawTurretPicture(window, m_resources, loadout.weapon, center - sf::Vector2f(shift, 0.0f), 0.15f, sf::degrees(90.0f));
+        drawTurretPicture(window, m_resources, loadout.weapon, i, center - sf::Vector2f(shift, 0.0f), 0.15f, sf::degrees(90.0f));
         drawStars(window, center + sf::Vector2f(24.0f, 0.0f), i, 5.0f);
     }
 }

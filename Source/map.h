@@ -10,7 +10,8 @@
 enum class Theme {
     STEEL,
     FIRE,
-    ELECTRIC
+    ELECTRIC,
+    ICE
 };
 
 // Типи карт. Порядок такий самий, як у списку назв MAP_NAMES (map.cpp)
@@ -34,10 +35,15 @@ enum class MapType {
     SWITCHYARD,
     TURBINES,
     OVERLOAD,
+    ICEBOX,
+    PIPELINE,
+    WAREHOUSE,
+    FROST_GATE,
+    GLACIER,
     RANDOM
 };
 
-inline constexpr std::size_t MAP_TYPE_COUNT = 20;       // разом із RANDOM
+inline constexpr std::size_t MAP_TYPE_COUNT = 25;       // разом із RANDOM
 
 std::string getMapName(MapType type);
 

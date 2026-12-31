@@ -46,6 +46,17 @@ namespace {
     // Бос воює як сильний електрик, а сповільненого гравця ще й доганяє на нітро
     const BotSkill ELECTRIC_BOSS{ 18, 7, 9.0f, 18, 95, true, false, true, true, true, 35.0f };
 
+    // Морозильник: теж підкрадається за стінами, але тримає гравця на краю струменя
+    const BotSkill FREEZER_SOLDIER{
+        22,         // dodgeFrames
+        5,          // thinkInterval
+        6.0f,       // aimError
+        12,         // reactionTime
+        0,          // shotPause
+        false,      // avoidsAim
+        true        // rushes
+    };
+
     const Loadout SOLDIER_TANK{ WeaponType::CLASSIC, HullType::MEDIUM, GRAY_SKIN };
     const Loadout BOSS_TANK{ WeaponType::CLASSIC, HullType::HEAVY, GRAY_SKIN, AUTO };
 
@@ -73,6 +84,17 @@ namespace {
     }
 
     const TankTraits ELECTRIC_TRAITS{ 1.0f, 1.0f, false, sf::Color(255, 215, 110) };
+
+    Loadout freezerTank(HullType hull) {
+        return { WeaponType::FREEZER, hull, GRAY_SKIN };
+    }
+
+    TankTraits freezerTraits() {
+        TankTraits traits;
+        traits.tint = sf::Color(170, 215, 255);
+        traits.nitroUse = 0.5f;         // ривки довші, як і в ливарників
+        return traits;
+    }
 
     // Бос не боїться плит: він на них заряджається й лікується (electric_boss.cpp)
     const TankTraits ELECTRIC_BOSS_TRAITS{ 1.3f, 1.1f, true, sf::Color(205, 160, 255), 0.35f };
@@ -102,7 +124,14 @@ const std::vector<Level>& getLevels() {
         { MapType::GENERATORS, electricTank(HullType::MEDIUM, CHARGE_SHOT), ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.36f, 0.35f } },
         { MapType::SWITCHYARD, electricTank(HullType::MEDIUM, EMP),         ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.52f, 0.90f } },
         { MapType::TURBINES,   electricTank(HullType::HEAVY, CHARGE_SHOT),  ELECTRICIAN, ELECTRIC_TRAITS, false, { 0.75f, 0.72f } },
-        { MapType::OVERLOAD,   electricTank(HullType::HEAVY, EMP),          ELECTRIC_BOSS, ELECTRIC_BOSS_TRAITS, true, { 1.00f, 0.20f } }
+        { MapType::OVERLOAD,   electricTank(HullType::HEAVY, EMP),          ELECTRIC_BOSS, ELECTRIC_BOSS_TRAITS, true, { 1.00f, 0.20f } },
+
+        // Холодильник. Боса ще немає
+        { MapType::ICEBOX,     freezerTank(HullType::MEDIUM), FREEZER_SOLDIER, freezerTraits(), false, { 0.02f, 0.25f } },
+        { MapType::PIPELINE,   freezerTank(HullType::TURBO),  FREEZER_SOLDIER, freezerTraits(), false, { 0.25f, 0.85f } },
+        { MapType::WAREHOUSE,  freezerTank(HullType::MEDIUM), FREEZER_SOLDIER, freezerTraits(), false, { 0.48f, 0.35f } },
+        { MapType::FROST_GATE, freezerTank(HullType::TURBO),  FREEZER_SOLDIER, freezerTraits(), false, { 0.70f, 0.90f } },
+        { MapType::GLACIER,    freezerTank(HullType::HEAVY),  FREEZER_SOLDIER, freezerTraits(), false, { 0.94f, 0.35f } }
     };
     return levels;
 }
@@ -111,7 +140,8 @@ const std::vector<Chapter>& getChapters() {
     static const std::vector<Chapter> chapters = {
         { "STEEL YARD", 0, 6, Theme::STEEL },
         { "FOUNDRY", 6, 6, Theme::FIRE },
-        { "POWER PLANT", 12, 6, Theme::ELECTRIC }      // щоб сховати розділ, закоментуйте цей рядок і його рівні вище
+        { "POWER PLANT", 12, 6, Theme::ELECTRIC },
+        { "COLD STORAGE", 18, 5, Theme::ICE }          // щоб сховати розділ, закоментуйте цей рядок і його рівні вище
     };
     return chapters;
 }

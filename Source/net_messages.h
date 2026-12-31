@@ -13,7 +13,7 @@
 // а друг надсилає йому натиснуті кнопки й отримує стан бою
 
 // Якщо змінити склад повідомлень, збільш це число: гри різних версій не з'єднаються
-inline constexpr std::uint32_t NET_VERSION = 1;
+inline constexpr std::uint32_t NET_VERSION = 4;
 
 enum class MessageType : std::uint8_t {
     HELLO,              // обидва, відразу після з'єднання: версія гри
@@ -47,7 +47,7 @@ struct StartRoundMessage {
 struct InputMessage {
     std::uint32_t number = 0;
     TankInput input;
-    bool togglesLaser = false;
+    bool switchesMode = false;
 };
 
 struct SnapshotMessage {

@@ -75,8 +75,14 @@ namespace {
     const float LASER_STEP = 5.0f;              // крок перевірки вздовж променя
 
     // Вогнемет
-    const float FLAME_LENGTH = 200.0f;          // довжина струменя від дула до краю ворожого танка
-    const float FLAME_SPREAD = 0.2f;            // на стільки радіан струмінь розходиться в кожен бік
+    //                         довжина  ширина  шкода  мороз  паливо
+    const JetShape FLAME_JET{   200.0f,  0.20f, 0.0f,  0.0f, 0.4f };      // вогнемет
+    const JetShape FREEZER_JET{ 200.0f,  0.20f, 0.9f,  1.0f, 0.4f };      // звичайний фрізер: 54 за секунду
+    // Dual Jet. Ближній широкий і сильний. Дальній дістає набагато далі за вогнемет, зате ранить і морозить удвічі слабше.
+    // Ближній спалює паливо швидше: повної смужки вистачає на 3.2 секунди, а дальньому на 4.2
+    const JetShape NEAR_JET{    175.0f,  0.34f, 1.15f, 1.0f, 0.52f };
+    const JetShape FAR_JET{     332.0f,  0.13f, 0.45f, 0.5f, 0.4f };
+    const float JET_SWITCH_TIME = 0.22f;        // стільки секунд рухаються щелепи. У цей час дуло не стріляє
     const float FLAME_SMOKE_START = 0.85f;      // на цій частці життя частинка струменя стає димом
     const float FLAME_RADIUS = 5.0f;            // найменший радіус частинки
     const float FULL_POWER = 1.5f;              // стільки секунд вогню спалюють звичайний танк
@@ -96,6 +102,13 @@ namespace {
     const float MAX_BURN_TIME = 3.0f;
     const float FULL_IGNITE_TIME = 0.75f;
     const float BURN_DAMAGE = 5.0f;             // за секунду
+
+    // Фрізер. Ранить рівномірно, від першої миті й до кінця, а ворог дедалі повільніший
+    const float FREEZE_TIME = 1.0f;             // скільки секунд під струменем, щоб замерзнути повністю
+    const float FREEZE_SLOWDOWN = 0.6f;         // яку частку швидкості забирає повна крига
+    const float FREEZE_HOLD_TIME = 0.4f;        // стільки секунд після струменя крига ще не тане
+    const float THAW_TIME = 2.0f;               // за скільки секунд повна крига розтає
+    const sf::Color FROST_COLOR(165, 220, 255);
 
     const float NITRO_SPENDING = 0.8f;          // скільки нітро згорає за кадр
     const float NITRO_RECOVERY = 0.2f;          // скільки набирається за кадр, коли танк не прискорюється
@@ -178,7 +191,7 @@ Tank::Tank(const Resources& resources, int playerNumber)
     m_laserChargeSound(resources.laserCharge),
     m_turnOnSound(resources.laserOn), m_turnOffSound(resources.laserOff),
     m_flameStartSound(resources.flameStart), m_flameLoopSound(resources.flameLoop),
-    m_flameStopSound(resources.flameStop), m_sparkySound(resources.doubleShoot),
+    m_flameStopSound(resources.flameStop), m_iceCrackSound(resources.iceCrack), m_jetSwitchSound(resources.freezerSwitch), m_sparkySound(resources.doubleShoot),
     m_shotChargeSound(resources.shotCharge)
 {
     m_bodySprite.setScale({ 0.3f, 0.3f });
@@ -247,6 +260,11 @@ void Tank::reset(sf::Vector2f startPosition) {
     m_empArcs.clear();
     m_burnTimer = 0.0f;
     m_isUnderFlame = false;
+    m_freeze = 0.0f;
+    m_freezeHold = 0.0f;
+    m_isFarJet = false;
+    m_nozzle = 0.0f;
+    m_flameLoopSound.setPitch(1.0f);
 
     m_bullets.clear();
     m_sparks.clear();
@@ -313,13 +331,21 @@ void Tank::setTurretTexture(const sf::Texture& texture, float originYFactor) {
 void Tank::setWeapon(WeaponType type) {
     m_weapon = type;
 
-    // Вісь обертання вежі у вогнемета трохи вище, ніж в інших дул
-    float originYFactor = (type == WeaponType::FLAMETHROWER) ? 0.2f : 0.25f;
-    setTurretTexture(m_resources.getTurret(type), originYFactor);
+    // Вісь обертання вежі у вогнемета і фрізера трохи вище, ніж в інших дул
+    float originYFactor = usesJet() ? 0.2f : 0.25f;
+    // Рухомі частини Dual Jet малює drawTurret, тому тут саме дуло без них
+    setTurretTexture(usesDualJet() ? m_resources.dualFreezerBarrel : m_resources.getTurret(type, m_version), originYFactor);
 
     // Автомат стріляє часто, тому кожен постріл тихіший і вищий
     m_shootSound.setVolume(usesAuto() ? 50.0f : 100.0f);
     m_shootSound.setPitch(usesAuto() ? 1.3f : 1.0f);
+
+    bool isFreezer = type == WeaponType::FREEZER;
+    m_flameStartSound.setBuffer(isFreezer ? m_resources.freezerStart : m_resources.flameStart);
+    m_flameLoopSound.setBuffer(isFreezer ? m_resources.freezerLoop : m_resources.flameLoop);
+    m_flameLoopSound.setLooping(true);
+    m_flameStopSound.setBuffer(isFreezer ? m_resources.freezerStop : m_resources.flameStop);
+    m_fuelBarFill.setFillColor(isFreezer ? sf::Color(110, 205, 255) : sf::Color(255, 140, 0));
 
     switch (type) {
     case WeaponType::CLASSIC:
@@ -332,7 +358,10 @@ void Tank::setWeapon(WeaponType type) {
         m_damage = 100.0f;
         break;
     case WeaponType::FLAMETHROWER:
-        m_damage = 0.5f;
+        m_damage = FLAME_DAMAGE;
+        break;
+    case WeaponType::FREEZER:
+        m_damage = FREEZER_JET.freezeDamage;
         break;
     }
 }
@@ -344,7 +373,7 @@ float Tank::getTurretSize() const {
 
 // Від центру танка: довжина ствола і довжина вогню
 float Tank::getFlameReach() const {
-    return 45.0f * getTurretSize() + FLAME_LENGTH + 30.0f;    // 30 - від краю ворога до його центру
+    return 45.0f * getTurretSize() + getJet().length + 30.0f;    // 30 - від краю ворога до його центру
 }
 
 sf::Vector2f Tank::getBodySize() const {
@@ -400,6 +429,8 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
 
     updateLaserFlicker();
     updateEmp();
+    updateFreeze();
+    updateNozzle();
     drive(obstacles, field, enemy);
     updateEngineSound(m_input.up || m_input.down);
 
@@ -408,8 +439,8 @@ void Tank::update(const TankInput& input, const Obstacles& obstacles, const sf::
     }
     updateBars();
 
-    if (m_weapon == WeaponType::FLAMETHROWER) {
-        bool isBurning = updateFlamethrower(obstacles, enemy);
+    if (usesJet()) {
+        bool isBurning = updateJet(obstacles, enemy);
         updateFlamePower(isBurning);
     }
     else {
@@ -437,7 +468,7 @@ void Tank::drive(const Obstacles& obstacles, const sf::FloatRect& field, const T
 
 bool Tank::hitsObstacle(const Obstacles& obstacles) const {
     for (const auto& block : obstacles) {
-        if (getBounds().findIntersection(block.getGlobalBounds())) {
+        if (touches(getShape(), block.getGlobalBounds())) {
             return true;
         }
     }
@@ -445,7 +476,7 @@ bool Tank::hitsObstacle(const Obstacles& obstacles) const {
 }
 
 bool Tank::hitsTank(const Tank& other) const {
-    return getBounds().findIntersection(other.getBounds()).has_value();
+    return touches(getShape(), other.getShape());
 }
 
 void Tank::updateBodyRotation(const Obstacles& obstacles, const Tank& enemy) {
@@ -500,7 +531,7 @@ void Tank::heal(float amount) {
 }
 
 float Tank::getSpeed() const {
-    float speed = m_hull.speed * m_speedBoost;
+    float speed = m_hull.speed * m_speedBoost * (1.0f - FREEZE_SLOWDOWN * m_freeze);
     return m_empTimer > 0.0f ? speed * EMP_SPEED_FACTOR : speed;
 }
 
@@ -959,7 +990,7 @@ void Tank::updateLaserSight(const Obstacles& obstacles, const sf::FloatRect& fie
         }
 
         // Згорілий танк теж перекриває промінь, але вже не ціль
-        if (!hit && enemy.getBounds().contains(point)) {
+        if (!hit && enemy.getShape().contains(point)) {
             hit = true;
             hitsEnemy = !enemy.isDead();
         }
@@ -1004,8 +1035,6 @@ void Tank::updateLaserColor(bool hitsEnemy) {
 }
 
 void Tank::toggleLaser() {
-    if (isDead() || m_weapon != WeaponType::LASER) return;
-
     m_isLaserSightActive = !m_isLaserSightActive;
     m_isFlickering = m_isLaserSightActive;
 
@@ -1027,11 +1056,11 @@ void Tank::updateLaserFlicker() {
     }
 }
 
-// --- ВОГНЕМЕТ ---
+// --- ВОГНЕМЕТ І ФРІЗЕР ---
 
-// Повертає true, якщо в цьому кадрі вогонь дістав ворога
-bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
-    // Паливо закінчилося: вогнемет перегрівся і чекає FUEL_COOLDOWN кадрів
+// Повертає true, якщо в цьому кадрі струмінь дістав ворога
+bool Tank::updateJet(const Obstacles& obstacles, Tank& enemy) {
+    // Паливо закінчилося: дуло чекає FUEL_COOLDOWN кадрів
     if (m_fuel <= 0.0f && m_fuelCooldownTimer <= 0.0f) {
         m_fuelCooldownTimer = FUEL_COOLDOWN;
     }
@@ -1040,7 +1069,7 @@ bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
     }
 
     bool isCoolingDown = m_fuelCooldownTimer > 0.0f;
-    bool isShooting = m_input.shoot && m_fuel > 0.0f;
+    bool isShooting = m_input.shoot && m_fuel > 0.0f && !isNozzleMoving();
 
     if (!isShooting) {
         // Що довше стріляв, то довше дуло димить
@@ -1055,7 +1084,7 @@ bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
 
     if (isCoolingDown) return false;
 
-    m_fuel = std::max(m_fuel - 0.4f, 0.0f);
+    m_fuel = std::max(m_fuel - getJet().fuelUse, 0.0f);
 
     startFlaming();
     m_flamingTime += FRAME_TIME;
@@ -1066,7 +1095,33 @@ bool Tank::updateFlamethrower(const Obstacles& obstacles, Tank& enemy) {
 
     m_revealTimer = REVEAL_TIME;
     emitFlames(nozzle, angleRad);
-    return burnEnemy(obstacles, enemy, nozzle, angleRad);
+    return hitWithJet(obstacles, enemy, nozzle, angleRad);
+}
+
+JetShape Tank::getJet() const {
+    if (usesDualJet()) return m_isFarJet ? FAR_JET : NEAR_JET;
+    return m_weapon == WeaponType::FREEZER ? FREEZER_JET : FLAME_JET;
+}
+
+void Tank::switchMode() {
+    if (isDead()) return;
+    if (m_weapon == WeaponType::LASER) toggleLaser();
+    if (usesDualJet()) toggleJet();
+}
+
+void Tank::toggleJet() {
+    m_isFarJet = !m_isFarJet;
+    m_jetSwitchSound.setPitch(m_isFarJet ? 1.1f : 0.92f);       // на слух зрозуміло, який режим
+    m_jetSwitchSound.play();
+    m_flameLoopSound.setPitch(m_isFarJet ? 1.35f : 1.0f);       // вузький струмінь свистить вище
+}
+
+// Щелепи плавно йдуть до положення вибраного режиму, а в кінці пирхають холодом
+void Tank::updateNozzle() {
+    if (!isNozzleMoving()) return;
+    float step = FRAME_TIME / JET_SWITCH_TIME;
+    m_nozzle = m_isFarJet ? std::min(m_nozzle + step, 1.0f) : std::max(m_nozzle - step, 0.0f);
+    if (!isNozzleMoving()) createSparks(fromBarrel({ 0.0f, 42.0f }), FROST_COLOR, 12);
 }
 
 // Точка на кінці ствола, звідки вилітає вогонь
@@ -1080,8 +1135,8 @@ sf::Vector2f Tank::getNozzle(const Obstacles& obstacles) const {
 }
 
 // Чи дістане вогонь target, якщо вистрілити просто зараз. Враховує і краї струменя, які оминають стіну
-bool Tank::canFlameHit(sf::FloatRect target, const Obstacles& obstacles) const {
-    if (m_weapon != WeaponType::FLAMETHROWER || m_fuel <= 0.0f || m_fuelCooldownTimer > 0.0f) return false;
+bool Tank::canFlameHit(const OrientedBox& target, const Obstacles& obstacles) const {
+    if (!usesJet() || m_fuel <= 0.0f || m_fuelCooldownTimer > 0.0f) return false;
     return flameReaches(getNozzle(obstacles), m_turretSprite.getRotation().asRadians() + PI, target, obstacles);
 }
 
@@ -1097,6 +1152,7 @@ void Tank::updateBarrelSmoke() {
     smoke.isSmoke = true;
     int gray = 120 + std::rand() % 50;
     smoke.color = sf::Color(static_cast<std::uint8_t>(gray), static_cast<std::uint8_t>(gray), static_cast<std::uint8_t>(gray));
+    if (m_weapon == WeaponType::FREEZER) smoke.color = FROST_COLOR;
     smoke.position = fromBarrel({ randomFloat(-2.0f, 2.0f), 45.0f });
     smoke.velocity = sf::Vector2f(randomFloat(-7.0f, 9.0f), randomFloat(-38.0f, -22.0f));      // вгору
     smoke.maxLifetime = randomFloat(0.6f, 1.1f);
@@ -1133,54 +1189,66 @@ void Tank::updateFlameColor() {
 
 void Tank::emitFlames(sf::Vector2f nozzle, float angleRad) {
     const int count = 14;               // частинок за кадр
+    const JetShape jet = getJet();
 
     // Швидкість, з якою частинка, поки ще горить, пролетить рівно довжину струменя.
     // Радіус віднімаємо, бо вогонь закінчується краєм частинки, а не її центром
 
     for (int i = 0; i < count; ++i) {
-        float spread = randomFloat(-FLAME_SPREAD, FLAME_SPREAD);
+        float spread = randomFloat(-jet.spread, jet.spread);
 
         FlameParticle flame;
-        float maxSpeed = (FLAME_LENGTH - FLAME_RADIUS) / (flame.maxLifetime * FLAME_SMOKE_START);
+        float maxSpeed = (jet.length - FLAME_RADIUS) / (flame.maxLifetime * FLAME_SMOKE_START);
         float speed = randomFloat(0.5f, 1.1f) * maxSpeed;      // найшвидші трохи заходять на танк
         flame.stopsAtWalls = true;
         flame.position = nozzle;
         flame.velocity = sf::Vector2f(std::sin(angleRad + spread) * speed, -std::cos(angleRad + spread) * speed);
         flame.size = randomFloat(FLAME_RADIUS, FLAME_RADIUS * 2.0f);
         flame.color = sf::Color(255, static_cast<std::uint8_t>(200 - std::rand() % 80), 20);
+        if (m_weapon == WeaponType::FREEZER) {
+            // Холодна мла: від блакитної до майже білої, і що далі, то ширша
+            flame.isFrost = true;
+            flame.color = mixColors(FROST_COLOR, sf::Color::White, randomFloat(0.0f, 0.8f));
+            flame.size = randomFloat(FLAME_RADIUS * 0.6f, FLAME_RADIUS * 1.5f);
+            flame.growth = jet.spread * 70.0f;      // вузький струмінь і розростається менше
+        }
         m_flames.push_back(flame);
     }
 }
 
 // Чи торкається струмінь прямокутника target. Пускаємо кілька променів від одного краю
 // струменя до іншого. Досить, щоб хоч один дійшов до цілі раніше, ніж до стіни
-bool Tank::flameReaches(sf::Vector2f nozzle, float angleRad, sf::FloatRect target, const Obstacles& obstacles) const {
+bool Tank::flameReaches(sf::Vector2f nozzle, float angleRad, const OrientedBox& target, const Obstacles& obstacles) const {
+    const JetShape jet = getJet();
     const int raysPerSide = 2;          // два ліворуч, два праворуч і один посередині
     const float step = 4.0f;
 
-    // Частинка має розмір: торкається вже тоді, коли її центр на FLAME_RADIUS від танка
-    sf::Vector2f margin(FLAME_RADIUS, FLAME_RADIUS);
-    target.position -= margin;
-    target.size += margin * 2.0f;
-
     for (int i = -raysPerSide; i <= raysPerSide; ++i) {
-        float rayAngle = angleRad + FLAME_SPREAD * static_cast<float>(i) / static_cast<float>(raysPerSide);
+        float rayAngle = angleRad + jet.spread * static_cast<float>(i) / static_cast<float>(raysPerSide);
         sf::Vector2f direction(std::sin(rayAngle), -std::cos(rayAngle));
 
-        for (float distance = 0.0f; distance <= FLAME_LENGTH - FLAME_RADIUS; distance += step) {
+        for (float distance = 0.0f; distance <= jet.length - FLAME_RADIUS; distance += step) {
             sf::Vector2f point = nozzle + direction * distance;
-            if (target.contains(point)) return true;
+            // Частинка має розмір: торкається вже тоді, коли її центр на FLAME_RADIUS від танка
+            if (target.contains(point, FLAME_RADIUS)) return true;
             if (isInsideObstacle(point, obstacles)) break;      // далі цей промінь не йде
         }
     }
     return false;
 }
 
-// Ранить ворога, якщо він у струмені. Повертає true, якщо дістали
-bool Tank::burnEnemy(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad) {
+// Діє на ворога, якщо він у струмені: палить або морозить. Повертає true, якщо дістали
+bool Tank::hitWithJet(const Obstacles& obstacles, Tank& enemy, sf::Vector2f nozzle, float angleRad) {
     if (enemy.isDead()) return false;
 
-    if (!flameReaches(nozzle, angleRad, enemy.getBounds(), obstacles)) return false;
+    if (!flameReaches(nozzle, angleRad, enemy.getShape(), obstacles)) return false;
+
+    if (m_weapon == WeaponType::FREEZER) {
+        const JetShape jet = getJet();
+        enemy.freeze(jet.freezePower);
+        enemy.takeDamage(jet.freezeDamage);
+        return true;
+    }
 
     enemy.takeDamage(FLAME_DAMAGE + m_flamePower * FLAME_DAMAGE_GROWTH);
     if (ignitesEnemy()) {
@@ -1235,6 +1303,42 @@ void Tank::addBurningFlame() {
     flame.size = randomFloat(3.0f, 6.0f);
     flame.color = sf::Color(255, 200, 20);
     m_flames.push_back(flame);
+}
+
+// --- ТАНК ЗАМЕРЗАЄ (FREEZER) ---
+
+// Слабший струмінь морозить повільніше, і криги від нього наростає менше.
+// Якщо танк уже замерз сильніше, слабкий струмінь цього не підтримає: зайве розтане
+void Tank::freeze(float power) {
+    if (isDead() || m_freeze > power) return;
+    bool wasFrozen = m_freeze >= 1.0f;
+    m_freeze = std::min(m_freeze + power * FRAME_TIME / FREEZE_TIME, power);
+    m_freezeHold = FREEZE_HOLD_TIME;
+    if (m_freeze >= 1.0f && !wasFrozen) m_iceCrackSound.play();
+}
+
+// Без струменя крига спершу мить тримається, а потім поступово тане
+void Tank::updateFreeze() {
+    if (m_freeze <= 0.0f) return;
+    addColdMist();
+
+    if (m_freezeHold > 0.0f) m_freezeHold -= FRAME_TIME;
+    else m_freeze = std::max(m_freeze - FRAME_TIME / THAW_TIME, 0.0f);
+}
+
+// Холодна пара над замерзлим танком. Що більше криги, то густіша
+void Tank::addColdMist() {
+    if (randomFloat(0.0f, 1.0f) > 0.25f * m_freeze) return;
+
+    FlameParticle mist;
+    mist.isSmoke = true;
+    mist.color = sf::Color(215, 240, 255);
+    mist.position = getPosition() + sf::Vector2f(randomFloat(-20.0f, 20.0f), randomFloat(-20.0f, 20.0f));
+    mist.velocity = sf::Vector2f(randomFloat(-10.0f, 10.0f), randomFloat(-18.0f, -6.0f));
+    mist.maxLifetime = randomFloat(0.5f, 1.0f);
+    mist.size = randomFloat(2.0f, 4.0f);
+    mist.growth = 6.0f;
+    m_flames.push_back(mist);
 }
 
 // --- ДІЯ EMP ---
@@ -1419,6 +1523,9 @@ void Tank::updateFlames(const Obstacles& obstacles) {
             // Дим і пара поступово стають прозорими, колір не змінюється
             flame.color.a = static_cast<std::uint8_t>(150.0f * (1.0f - progress));
         }
+        else if (flame.isFrost) {
+            flame.color.a = static_cast<std::uint8_t>(170.0f * (1.0f - progress));
+        }
         else if (progress > (flame.stopsAtWalls ? FLAME_SMOKE_START : 0.6f)) {      // струмінь сіріє аж на кінці
             flame.color = sf::Color(70, 70, 70, static_cast<std::uint8_t>(255 * (1.0f - progress)));
         }
@@ -1470,7 +1577,7 @@ void Tank::updateBars() {
 // Усі звуки танка одним списком, щоб керувати ними разом
 std::vector<sf::Sound*> Tank::getSounds() {
     return { &m_engineSound, &m_shootSound, &m_laserChargeSound, &m_turnOnSound, &m_turnOffSound,
-        &m_flameStartSound, &m_flameLoopSound, &m_flameStopSound, &m_sparkySound, &m_shotChargeSound };
+        &m_flameStartSound, &m_flameLoopSound, &m_flameStopSound, &m_iceCrackSound, &m_jetSwitchSound, &m_sparkySound, &m_shotChargeSound };
 }
 
 void Tank::stopSounds() {
@@ -1514,6 +1621,55 @@ void Tank::drawArmor(sf::RenderWindow& window) const {
     window.draw(sprite, sf::BlendAdd);
 }
 
+// Вежа, а в Dual Jet ще й рухомі частини на кінці дула
+void Tank::drawTurret(sf::RenderWindow& window) const {
+    if (!usesDualJet()) {
+        window.draw(m_turretSprite);
+        return;
+    }
+
+    // transform вежі: далі можна малювати в пікселях її картинки, а поворот і масштаб він додасть сам
+    sf::RenderStates states;
+    states.transform = m_turretSprite.getTransform();
+    const float part = m_nozzle * m_nozzle * (3.0f - 2.0f * m_nozzle);      // рушають і гальмують плавно
+
+    // Трубка висувається з-під дула
+    sf::Sprite tube(m_resources.freezerTube);
+    tube.setPosition({ 0.0f, -14.0f * (1.0f - part) });
+    tube.setColor(m_turretSprite.getColor());
+    window.draw(tube, states);
+
+    window.draw(m_turretSprite);
+
+    for (float side : { -1.0f, 1.0f }) {
+        sf::Sprite jaw(m_resources.freezerJaw);
+        jaw.setOrigin({ 8.0f, 6.0f });              // вісь, на якій щелепа повертається
+        jaw.setPosition({ 42.5f + side * 6.0f, 206.0f });
+        jaw.setScale({ side, 1.0f });               // ліва - віддзеркалена права
+        jaw.setRotation(sf::degrees(side * (7.0f * part - 24.0f * (1.0f - part))));
+        jaw.setColor(m_turretSprite.getColor());
+        window.draw(jaw, states);
+    }
+}
+
+// Крига лежить на корпусі, під вежею. Що сильніше танк замерз, то менше вона прозора
+void Tank::drawIce(sf::RenderWindow& window) const {
+    if (m_freeze <= 0.0f) return;
+
+    // Картинка більша за корпус: у неї по краях стирчать кристали
+    const sf::Vector2f coveredPart(160.0f / 208.0f, 223.0f / 271.0f);
+    sf::Vector2f textureSize(m_resources.iceCrust.getSize());
+    sf::Vector2f covered = textureSize.componentWiseMul(coveredPart);
+
+    sf::Sprite sprite(m_resources.iceCrust);
+    sprite.setOrigin(textureSize / 2.0f);
+    sprite.setPosition(getPosition());
+    sprite.setRotation(m_bodySprite.getRotation());
+    sprite.setScale(getBodySize().componentWiseDiv(covered));
+    sprite.setColor(withAlpha(sf::Color::White, m_freeze));
+    window.draw(sprite);
+}
+
 void Tank::draw(sf::RenderWindow& window) const {
     drawBeamTrail(window);
     for (const auto& bullet : m_bullets) {
@@ -1529,27 +1685,27 @@ void Tank::draw(sf::RenderWindow& window) const {
     if (isDead()) {
         // Спочатку згорілий корпус, потім вогонь і дим над ним
         window.draw(m_bodySprite);
-        window.draw(m_turretSprite);
+        drawTurret(window);
         drawFlames(window, false);
         drawFlames(window, true);
     }
     else {
-        // Вогонь вогнемета під танком, а дим і пара від дула над ним
-        bool usesFlame = m_weapon == WeaponType::FLAMETHROWER;
-        if (usesFlame) drawFlames(window, false);
+        // Струмінь вогнемета чи фрізера під танком, а дим і пара від дула над ним
+        if (usesJet()) drawFlames(window, false);
 
         drawLaserSight(window);
         window.draw(m_bodySprite);
         if (hasArmor()) drawArmor(window);
-        window.draw(m_turretSprite);
+        drawIce(window);
+        drawTurret(window);
         if (m_isHoldingShot) drawBarrelArcs(window);
-        if (!usesFlame) drawFlames(window, false);
+        if (!usesJet()) drawFlames(window, false);
         drawFlames(window, true);
 
         window.draw(m_hpBarBg);
         window.draw(m_hpBarFill);
 
-        if (usesFlame) {
+        if (usesJet()) {
             window.draw(m_fuelBarBg);
             window.draw(m_fuelBarFill);
         }

@@ -9,10 +9,10 @@ void drawBodyPicture(sf::RenderWindow& window, const Resources& resources, HullT
     drawSprite(window, resources.getBody(hull, skin), center, scale, sf::Color::White, sf::degrees(180.0f));
 }
 
-void drawTurretPicture(sf::RenderWindow& window, const Resources& resources, WeaponType weapon,
+void drawTurretPicture(sf::RenderWindow& window, const Resources& resources, WeaponType weapon, std::size_t version,
     sf::Vector2f center, float scale, sf::Angle rotation)
 {
-    drawSprite(window, resources.getTurret(weapon), center, scale, sf::Color::White, sf::degrees(180.0f) + rotation);
+    drawSprite(window, resources.getTurret(weapon, version), center, scale, sf::Color::White, sf::degrees(180.0f) + rotation);
 }
 
 void drawTankPicture(sf::RenderWindow& window, const Resources& resources, const Loadout& loadout,
@@ -21,7 +21,7 @@ void drawTankPicture(sf::RenderWindow& window, const Resources& resources, const
     drawBodyPicture(window, resources, loadout.hull, loadout.skin, center, 0.3f * zoom);
 
     // Вежа обертається навколо своєї осі (чверть висоти), а не навколо центру картинки
-    const sf::Texture& texture = resources.getTurret(loadout.weapon);
+    const sf::Texture& texture = resources.getTurret(loadout.weapon, loadout.version);
     sf::Sprite turret(texture);
     sf::Vector2f size(texture.getSize());
     turret.setOrigin({ size.x / 2.0f, size.y * 0.25f });

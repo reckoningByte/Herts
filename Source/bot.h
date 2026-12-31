@@ -171,8 +171,9 @@ private:
 
     // Геометрія
     sf::FloatRect bodyBox(sf::Vector2f position, sf::Angle rotation) const;
-    bool hitsObstacle(const sf::FloatRect& box) const;
-    sf::FloatRect getEnemyBox(sf::Vector2f position) const;
+    OrientedBox shapeOf(const Body& body) const;
+    bool hitsObstacle(const OrientedBox& shape) const;
+    OrientedBox getEnemyShape(sf::Vector2f position) const;
     bool isPathClear(sf::Vector2f from, sf::Vector2f to) const;
     float preferredDistance() const;
 

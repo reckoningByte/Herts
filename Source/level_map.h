@@ -76,6 +76,7 @@ private:
     void drawSeam(sf::RenderWindow& window, float x) const;
     void drawBackground(sf::RenderWindow& window, Theme theme) const;
     void drawCoils(sf::RenderWindow& window) const;
+    void drawFrost(sf::RenderWindow& window) const;
     void drawPath(sf::RenderWindow& window, std::size_t index) const;
     void drawLevel(sf::RenderWindow& window, std::size_t index) const;
     void drawBoss(sf::RenderWindow& window, std::size_t index, float radius) const;

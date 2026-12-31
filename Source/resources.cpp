@@ -43,6 +43,16 @@ Resources::Resources() {
     loadTexture(doubleTurret, "dulo1.png");
     loadTexture(flameTurret, "flamethrower_turret.png");
     loadTexture(laserTurret, "laser_turret.png");
+    loadTexture(freezerTurret, "freezer_turret.png");
+    loadTexture(dualFreezerTurret, "freezer_dual_turret.png");
+    loadTexture(dualFreezerBarrel, "freezer_dual_barrel.png");
+    loadTexture(freezerJaw, "freezer_jaw.png");
+    loadTexture(freezerTube, "freezer_tube.png");
+    for (sf::Texture* texture : { &dualFreezerTurret, &dualFreezerBarrel, &freezerJaw, &freezerTube }) {
+        texture->setSmooth(true);       // щелепи повертаються, без згладжування були б сходинки
+    }
+    loadTexture(iceCrust, "ice_crust.png");
+    iceCrust.setSmooth(true);
     loadTexture(armor, "tank_armor.png");
     armor.setSmooth(true);
     loadTexture(bush, "bush.png");
@@ -92,6 +102,11 @@ Resources::Resources() {
     loadSound(flameStart, "flamethrower_start.wav");
     loadSound(flameLoop, "flamethrower_loop.wav");
     loadSound(flameStop, "flamethrower_stop.wav");
+    loadSound(freezerStart, "freezer_start.wav");
+    loadSound(freezerLoop, "freezer_loop.wav");
+    loadSound(freezerStop, "freezer_stop.wav");
+    loadSound(freezerSwitch, "freezer_switch.wav");
+    loadSound(iceCrack, "ice_crack.wav");
     loadSound(zap, "zap.wav");
     loadSound(roundEnd, "round_end.wav");
     loadSound(matchWin, "match_win.wav");
@@ -114,11 +129,12 @@ const sf::Texture& Resources::getBody(HullType hull, std::size_t skin) const {
     return skins[skin].bodies[static_cast<std::size_t>(hull)];
 }
 
-const sf::Texture& Resources::getTurret(WeaponType weapon) const {
+const sf::Texture& Resources::getTurret(WeaponType weapon, std::size_t version) const {
     switch (weapon) {
     case WeaponType::DOUBLE: return doubleTurret;
     case WeaponType::FLAMETHROWER: return flameTurret;
     case WeaponType::LASER: return laserTurret;
+    case WeaponType::FREEZER: return version == DUAL_JET ? dualFreezerTurret : freezerTurret;
     default: return turret;
     }
 }

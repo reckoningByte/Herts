@@ -125,7 +125,7 @@ private:
     SnapshotQueue m_snapshots;          // у друга: стани бою від господаря
     std::deque<InputMessage> m_sentInputs;      // у друга: кнопки, яких господар ще не врахував
     std::uint32_t m_inputNumber = 0;
-    bool m_togglesLaser = false;        // у друга: щойно натиснув T
+    bool m_switchesMode = false;        // у друга: щойно натиснув T або праву кнопку миші
 
     // Події
     void openWindow();
@@ -136,6 +136,8 @@ private:
     void handleClick();
     void handleBattleClick();
     void handleKey(sf::Keyboard::Key key);
+    bool isFighting() const;
+    void switchMyMode();
 
     // Екрани меню
     void handleMainMenuClick();

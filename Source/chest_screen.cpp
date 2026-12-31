@@ -199,7 +199,7 @@ void ChestScreen::drawCard(sf::RenderWindow& window, std::size_t index) const {
     };
 
     // Дуло стволом угору: у файлі воно дивиться вниз
-    const sf::Texture& texture = m_resources.getTurret(card.weapon);
+    const sf::Texture& texture = m_resources.getTurret(card.weapon, card.version);
     sf::Sprite turret(texture);
     turret.setOrigin(sf::Vector2f(texture.getSize()) / 2.0f);
     turret.setScale({ 0.36f, 0.36f });

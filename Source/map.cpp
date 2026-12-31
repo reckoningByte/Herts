@@ -8,7 +8,8 @@ namespace {
     const std::vector<std::string> MAP_NAMES = {
         "Cross", "Bunkers", "Pillars", "Zigzag", "Fortress", "Arena", "Forest",
         "Canals", "Geysers", "Crucible", "Bridges", "Kiln", "Inferno",
-        "Substation", "Relays", "Generators", "Switchyard", "Turbines", "Overload", "Random"
+        "Substation", "Relays", "Generators", "Switchyard", "Turbines", "Overload",
+        "Icebox", "Pipeline", "Warehouse", "Frost Gate", "Glacier", "Random"
     };
 
     sf::RectangleShape createBlock(sf::Vector2f size, sf::Vector2f position, sf::Color color) {
@@ -332,6 +333,68 @@ namespace {
             });
     }
 
+    // --- КАРТИ ХОЛОДИЛЬНИКА (четвертий розділ) ---
+    // Багато укриттів по всьому полю: від холодного струменя рятує лише стіна
+
+    BattleMap createIceMap(const std::vector<Block>& blocks) {
+        BattleMap map;
+        map.isSteel = true;
+        map.theme = Theme::ICE;
+        for (const auto& block : blocks) {
+            map.obstacles.push_back(createBlock(block.size, block.position, sf::Color(112, 146, 172)));
+        }
+        return map;
+    }
+
+    // Кімната з чотирма входами по кутах
+    BattleMap createIceboxMap() {
+        return createIceMap({
+            { { 300.0f, 170.0f }, { 200.0f, 30.0f } }, { { 300.0f, 400.0f }, { 200.0f, 30.0f } },
+            { { 170.0f, 245.0f }, { 30.0f, 110.0f } }, { { 600.0f, 245.0f }, { 30.0f, 110.0f } },
+            { { 20.0f, 100.0f }, { 40.0f, 100.0f } }, { { 740.0f, 400.0f }, { 40.0f, 100.0f } }
+        });
+    }
+
+    // Довгі труби сходинками
+    BattleMap createPipelineMap() {
+        return createIceMap({
+            { { 180.0f, 150.0f }, { 240.0f, 28.0f } }, { { 380.0f, 422.0f }, { 240.0f, 28.0f } },
+            { { 300.0f, 290.0f }, { 28.0f, 120.0f } }, { { 472.0f, 190.0f }, { 28.0f, 120.0f } },
+            { { 70.0f, 330.0f }, { 28.0f, 120.0f } }, { { 702.0f, 150.0f }, { 28.0f, 120.0f } }
+        });
+    }
+
+    // Склад: два ряди ящиків
+    BattleMap createWarehouseMap() {
+        const sf::Vector2f crate(70.0f, 70.0f);
+        return createIceMap({
+            { { 170.0f, 112.0f }, crate }, { { 365.0f, 112.0f }, crate }, { { 560.0f, 112.0f }, crate },
+            { { 170.0f, 418.0f }, crate }, { { 365.0f, 418.0f }, crate }, { { 560.0f, 418.0f }, crate },
+            { { 257.0f, 285.0f }, { 90.0f, 30.0f } }, { { 453.0f, 285.0f }, { 90.0f, 30.0f } },
+            { { 40.0f, 250.0f }, { 30.0f, 100.0f } }, { { 730.0f, 250.0f }, { 30.0f, 100.0f } }
+        });
+    }
+
+    // Стіна з проїздом посередині
+    BattleMap createFrostGateMap() {
+        return createIceMap({
+            { { 385.0f, 60.0f }, { 30.0f, 165.0f } }, { { 385.0f, 375.0f }, { 30.0f, 165.0f } },
+            { { 160.0f, 200.0f }, { 110.0f, 30.0f } }, { { 530.0f, 370.0f }, { 110.0f, 30.0f } },
+            { { 200.0f, 400.0f }, { 30.0f, 110.0f } }, { { 570.0f, 90.0f }, { 30.0f, 110.0f } },
+            { { 40.0f, 320.0f }, { 90.0f, 30.0f } }, { { 670.0f, 250.0f }, { 90.0f, 30.0f } }
+        });
+    }
+
+    // Брила в центрі, а навколо уламки
+    BattleMap createGlacierMap() {
+        return createIceMap({
+            { { 360.0f, 260.0f }, { 80.0f, 80.0f } },
+            { { 250.0f, 118.0f }, { 130.0f, 30.0f } }, { { 420.0f, 452.0f }, { 130.0f, 30.0f } },
+            { { 560.0f, 150.0f }, { 30.0f, 130.0f } }, { { 210.0f, 320.0f }, { 30.0f, 130.0f } },
+            { { 90.0f, 140.0f }, { 30.0f, 120.0f } }, { { 680.0f, 340.0f }, { 30.0f, 120.0f } }
+        });
+    }
+
     // Руїни і кущі. Карта симетрична відносно центру (400, 300), тому сторони рівні
     BattleMap createForestMap() {
         const sf::Color stone(105, 110, 100);
@@ -445,6 +508,11 @@ BattleMap createMap(MapType type) {
     case MapType::SWITCHYARD: return createSwitchyardMap();
     case MapType::TURBINES: return createTurbinesMap();
     case MapType::OVERLOAD: return createOverloadMap();
+    case MapType::ICEBOX: return createIceboxMap();
+    case MapType::PIPELINE: return createPipelineMap();
+    case MapType::WAREHOUSE: return createWarehouseMap();
+    case MapType::FROST_GATE: return createFrostGateMap();
+    case MapType::GLACIER: return createGlacierMap();
     default: return createCrossMap();
     }
 }

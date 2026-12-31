@@ -32,6 +32,7 @@
     <ClCompile Include="Source\electric_boss.cpp" />
     <ClCompile Include="Source\electric_ground.cpp" />
     <ClCompile Include="Source\fire_boss.cpp" />
+    <ClCompile Include="Source\oriented_box.cpp" />
     <ClCompile Include="Source\animation.cpp" />
     <ClCompile Include="Source\loadout_animation.cpp" />
     <ClCompile Include="Source\main_menu.cpp" />
@@ -77,6 +78,7 @@
     <ClInclude Include="Source\electric_boss.h" />
     <ClInclude Include="Source\electric_ground.h" />
     <ClInclude Include="Source\fire_boss.h" />
+    <ClInclude Include="Source\oriented_box.h" />
     <ClInclude Include="Source\animation.h" />
     <ClInclude Include="Source\loadout_animation.h" />
     <ClInclude Include="Source\main_menu.h" />

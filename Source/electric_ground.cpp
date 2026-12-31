@@ -31,9 +31,6 @@ namespace {
         return { std::max(on - part, 0.0f), cycle - part };
     }
 
-    bool touches(const sf::FloatRect& a, const sf::FloatRect& b) {
-        return a.findIntersection(b).has_value();
-    }
 }
 
 ElectricGround::ElectricGround(const Resources& resources)
@@ -92,7 +89,7 @@ void ElectricGround::hurt(const BattleMap& map, Tank& tank) const {
     if (tank.isDead()) return;
 
     for (const auto& fence : map.fences) {
-        if (fence.state != ElectricState::ON || !touches(fence.getBounds(), tank.getBounds())) continue;
+        if (fence.state != ElectricState::ON || !touches(tank.getShape(), fence.getBounds())) continue;
         tank.takeDamage(FENCE_DAMAGE * FRAME_TIME);
         if (std::rand() % 3 == 0) tank.createSparks(tank.getPosition(), SPARK, 3);
     }

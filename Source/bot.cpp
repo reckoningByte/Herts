@@ -112,6 +112,16 @@ namespace {
         return checkAxis(from.x, delta.x, rect.position.x, end.x)
             && checkAxis(from.y, delta.y, rect.position.y, end.y);
     }
+
+    // Квадрат, який займає куля
+    OrientedBox bulletShape(sf::Vector2f position) {
+        return { position, sf::Vector2f(BULLET_HALF_SIZE, BULLET_HALF_SIZE) * 2.0f, sf::Angle::Zero };
+    }
+
+    // Те саме для повернутого прямокутника: дивимось на відрізок з його боку, де він рівний
+    bool segmentHitsBox(sf::Vector2f from, sf::Vector2f to, const OrientedBox& box) {
+        return segmentHitsRect(box.toLocal(from), box.toLocal(to), { -box.size / 2.0f, box.size });
+    }
 }
 
 // --- КАРТА ВІДСТАНЕЙ ---
@@ -297,7 +307,7 @@ TankInput Bot::decide(const Tank& me, const Tank& enemy, const BattleMap& map, c
     aim(input);
     input.shoot = me.usesChargeShot() ? shouldHoldCharge() : shouldShoot();
     // Струмінь вогнемета не переривають: шкода росте, поки він безперервний
-    if (input.shoot && m_skill.shotPause > 0 && me.getWeapon() != WeaponType::FLAMETHROWER && !me.usesChargeShot()) {
+    if (input.shoot && m_skill.shotPause > 0 && !me.usesJet() && !me.usesChargeShot()) {
         m_shotPause = std::rand() % m_skill.shotPause;
     }
     return input;
@@ -441,7 +451,7 @@ bool Bot::regroup() {
 }
 
 bool Bot::isAfraidOfFlame() const {
-    return m_enemy->getWeapon() == WeaponType::FLAMETHROWER && m_me->getWeapon() != WeaponType::FLAMETHROWER;
+    return m_enemy->usesJet() && !m_me->usesJet();
 }
 
 // Здалеку воює з-за стіни проти будь-якої зброї. Але коли вогнемет уже близько, стіна не рятує:
@@ -614,7 +624,7 @@ void Bot::findThreats() {
         // Кулю, що спершу вріжеться в стіну, далі стіни не боїмося
         for (int frame = 1; frame <= LOOK_AHEAD; ++frame) {
             sf::Vector2f position = threat.position + threat.velocity * static_cast<float>(frame);
-            if (hitsObstacle(expand({ position, { 0.0f, 0.0f } }, BULLET_HALF_SIZE))) {
+            if (hitsObstacle(bulletShape(position))) {
                 threat.framesLeft = frame;
                 break;
             }
@@ -664,19 +674,19 @@ float Bot::rateMove(const Move& move) const {
         simulateFrame(body, move);
         if (!m_me->isFireproof() && m_map->isHot(body.position)) rating -= 3.0f;
         if (m_flameFrames >= FLAME_REACTION && frame % FLAME_STEP == 0
-            && m_enemy->canFlameHit(bodyBox(body.position, body.rotation), m_map->obstacles)) {
+            && m_enemy->canFlameHit(shapeOf(body), m_map->obstacles)) {
             rating -= FLAME_PENALTY;
         }
         if (frame % ELECTRIC_STEP == 0) rating += rateElectricity(bodyBox(body.position, body.rotation), frame);
         if (m_threats.empty() || frame > m_skill.dodgeFrames) continue;
 
         // Чи влучить у нас якась куля в цьому майбутньому кадрі
-        sf::FloatRect box = expand(bodyBox(body.position, body.rotation), BULLET_HALF_SIZE + 3.0f);
+        const OrientedBox shape = shapeOf(body);
         for (std::size_t i = 0; i < m_threats.size(); ++i) {
             const Threat& threat = m_threats[i];
             if (hasHit[i] || frame > threat.framesLeft) continue;
 
-            if (box.contains(threat.position + threat.velocity * static_cast<float>(frame))) {
+            if (shape.contains(threat.position + threat.velocity * static_cast<float>(frame), BULLET_HALF_SIZE + 3.0f)) {
                 hasHit[i] = true;
                 rating -= hitPenalty(threat);
             }
@@ -725,7 +735,7 @@ float Bot::flameDanger(sf::Vector2f position) const {
 void Bot::updateFlameNotice() {
     if (!m_skill.seesFlameEdges || !isAfraidOfFlame()) return;
 
-    bool isInFlame = m_enemy->canFlameHit(bodyBox(m_me->getPosition(), m_me->getBodyRotation()), m_map->obstacles);
+    bool isInFlame = m_enemy->canFlameHit(m_me->getShape(), m_map->obstacles);
     if (!isInFlame) m_flameFrames = std::max(m_flameFrames - 1, 0);
     else if (++m_flameFrames == FLAME_REACTION) m_flameFrames = FLAME_REACTION + FLAME_MEMORY;
     m_flameFrames = std::min(m_flameFrames, FLAME_REACTION + FLAME_MEMORY);
@@ -742,8 +752,8 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
     float distance = toEnemy.length();
     sf::Vector2f forward = directionOf(body.rotation);
 
-    bool usesFlame = m_me->getWeapon() == WeaponType::FLAMETHROWER;
-    bool enemyUsesFlame = m_enemy->getWeapon() == WeaponType::FLAMETHROWER;
+    bool usesFlame = m_me->usesJet();
+    bool enemyUsesFlame = m_enemy->usesJet();
     bool canFight = distance < preferredDistance() * 1.6f && isPathClear(body.position, enemyPosition);
 
     // Ворог давно в кущах: не чекаємо здалеку, а їдемо перевіряти, де він
@@ -777,9 +787,9 @@ float Bot::ratePosition(const Body& body, const Move& move) const {
     // Не стоїмо на лінії вогню. Заряджений лазер убиває з одного влучання, тому він найстрашніший
     if (m_skill.avoidsAim && m_canSeeEnemy && !enemyUsesFlame && (m_enemy->isCharging() || m_enemy->isReadyToShoot())) {
         sf::Vector2f aimEnd = enemyPosition + directionOf(m_enemy->getTurretRotation()) * distance * 1.2f;
-        sf::FloatRect box = expand(bodyBox(body.position, body.rotation), BULLET_HALF_SIZE);
+        const OrientedBox shape = shapeOf(body).expanded(BULLET_HALF_SIZE);
 
-        if (segmentHitsRect(enemyPosition, aimEnd, box) && isPathClear(enemyPosition, body.position)) {
+        if (segmentHitsBox(enemyPosition, aimEnd, shape) && isPathClear(enemyPosition, body.position)) {
             rating -= m_enemy->isCharging() ? 400.0f : 30.0f;
         }
     }
@@ -873,11 +883,11 @@ void Bot::setGoal(std::optional<sf::Vector2f> goal) {
 // Повторює правила руху з Tank::update, але не чіпає справжній танк
 void Bot::simulateFrame(Body& body, const Move& move) const {
     sf::Angle rotation = body.rotation + sf::degrees(m_me->getBodyRotationSpeed() * static_cast<float>(move.turn));
-    sf::FloatRect enemyBox = getEnemyBox(m_enemyPosition);
-    bool startsHittingTank = overlaps(bodyBox(body.position, rotation), enemyBox)
-        && !overlaps(bodyBox(body.position, body.rotation), enemyBox);
+    const OrientedBox enemyShape = getEnemyShape(m_enemyPosition);
+    const OrientedBox turned = shapeOf({ body.position, rotation });
+    bool startsHittingTank = touches(turned, enemyShape) && !touches(shapeOf(body), enemyShape);
 
-    if (!hitsObstacle(bodyBox(body.position, rotation)) && !startsHittingTank) {
+    if (!hitsObstacle(turned) && !startsHittingTank) {
         body.rotation = rotation;
     }
 
@@ -886,10 +896,10 @@ void Bot::simulateFrame(Body& body, const Move& move) const {
 
     // Осі окремо, як у Tank::updateMovement. Ворога вважаємо нерухомим
     for (sf::Vector2f part : { sf::Vector2f(offset.x, 0.0f), sf::Vector2f(0.0f, offset.y) }) {
-        sf::FloatRect box = bodyBox(body.position + part, body.rotation);
+        const OrientedBox shape = shapeOf({ body.position + part, body.rotation });
         bool movesToEnemy = part.dot(m_enemyPosition - body.position) > 0.0f;
 
-        if (!hitsObstacle(box) && !(movesToEnemy && overlaps(box, enemyBox))) {
+        if (!hitsObstacle(shape) && !(movesToEnemy && touches(shape, enemyShape))) {
             body.position += part;
         }
     }
@@ -907,7 +917,7 @@ sf::Angle Bot::chooseTurretRotation() const {
     sf::Vector2f me = m_me->getPosition();
     sf::Vector2f target = getAimPosition();
 
-    if (m_me->getWeapon() != WeaponType::FLAMETHROWER) {
+    if (!m_me->usesJet()) {
         // Час польоту залежить від точки зустрічі, а вона від часу польоту.
         // Тому уточнюємо відповідь кілька разів
         for (int i = 0; i < 4; ++i) {
@@ -930,7 +940,7 @@ void Bot::aim(TankInput& input) const {
 bool Bot::shouldShoot() const {
     if (m_lostFrames > BLIND_FIRE_TIME || m_shotPause > 0) return false;
 
-    if (m_me->getWeapon() == WeaponType::FLAMETHROWER) {
+    if (m_me->usesJet()) {
         return !m_isRefilling && flameWillHit();
     }
     // Бот стежить за перегрівом: краще зачекає, ніж залишиться без зброї
@@ -952,16 +962,16 @@ bool Bot::bulletWillHit() const {
     // Про свою похибку бот не знає, тому рахує так, ніби її немає
     sf::Angle rotation = m_me->getTurretRotation() - sf::degrees(m_aimError);
     sf::Vector2f velocity = directionOf(rotation) * m_me->getShotSpeed();
-    sf::FloatRect enemyBox = expand(getEnemyBox(getAimPosition()), BULLET_HALF_SIZE - 2.0f);
+    OrientedBox enemyShape = getEnemyShape(getAimPosition()).expanded(BULLET_HALF_SIZE - 2.0f);
 
     for (int frame = 1; frame <= SHOT_LOOK_AHEAD; ++frame) {
         bullet += velocity;
-        enemyBox.position += m_enemyVelocity;
+        enemyShape.center += m_enemyVelocity;
 
         if (!m_field.contains(bullet)) return false;
-        if (hitsObstacle(expand({ bullet, { 0.0f, 0.0f } }, BULLET_HALF_SIZE))) return false;
+        if (hitsObstacle(bulletShape(bullet))) return false;
         if (m_map->isInLiveFence(bullet) || m_map->isInLiveFence(bullet - velocity / 2.0f)) return false;
-        if (enemyBox.contains(bullet)) return true;
+        if (enemyShape.contains(bullet)) return true;
     }
     return false;
 }
@@ -975,7 +985,12 @@ bool Bot::flameWillHit() const {
 
 // --- ГЕОМЕТРІЯ ---
 
-// Прямокутник, який займає повернутий корпус (те саме, що Tank::getBounds, але для будь-якого положення)
+// Справжня форма корпусу в цьому положенні (те саме, що Tank::getShape)
+OrientedBox Bot::shapeOf(const Body& body) const {
+    return { body.position, m_me->getBodySize(), body.rotation };
+}
+
+// Рівний прямокутник навколо повернутого корпусу (те саме, що Tank::getBounds, але для будь-якого положення)
 sf::FloatRect Bot::bodyBox(sf::Vector2f position, sf::Angle rotation) const {
     sf::Vector2f size = m_me->getBodySize();
     float sine = std::abs(std::sin(rotation.asRadians()));
@@ -986,14 +1001,13 @@ sf::FloatRect Bot::bodyBox(sf::Vector2f position, sf::Angle rotation) const {
 }
 
 // Місце, яке займав би ворожий танк у цій точці
-sf::FloatRect Bot::getEnemyBox(sf::Vector2f position) const {
-    sf::Vector2f size = m_enemy->getBounds().size;
-    return { position - size / 2.0f, size };
+OrientedBox Bot::getEnemyShape(sf::Vector2f position) const {
+    return { position, m_enemy->getBodySize(), m_enemy->getBodyRotation() };
 }
 
-bool Bot::hitsObstacle(const sf::FloatRect& box) const {
+bool Bot::hitsObstacle(const OrientedBox& shape) const {
     for (const auto& block : m_map->obstacles) {
-        if (overlaps(box, block.getGlobalBounds())) return true;
+        if (touches(shape, block.getGlobalBounds())) return true;
     }
     return false;
 }
@@ -1011,6 +1025,7 @@ float Bot::preferredDistance() const {
     if (isChasing()) return CHASE_DISTANCE;
     switch (m_me->getWeapon()) {
     case WeaponType::FLAMETHROWER: return m_skill.rushes ? 75.0f : 95.0f;
+    case WeaponType::FREEZER: return 120.0f;       // не впритул: від замерзлого ворога зручно й відступити
     case WeaponType::LASER: return 380.0f;
     default: return 280.0f;
     }

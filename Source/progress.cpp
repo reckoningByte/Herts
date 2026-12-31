@@ -32,9 +32,9 @@ namespace {
         std::size_t version = 0;
         while (line >> weapon >> version) {
             // Файл могли змінити руками, тому дуло, якого не існує, пропускаємо
-            if (weapon < 0 || weapon > static_cast<int>(WeaponType::LASER)) continue;
+            if (weapon < 0 || weapon >= static_cast<int>(ALL_WEAPONS.size())) continue;
             auto type = static_cast<WeaponType>(weapon);
-            if (version < getWeaponVersions(type).size()) cards.push_back({ type, version });
+            if (hasWeaponVersion(type, version)) cards.push_back({ type, version });
         }
         return cards;
     }
@@ -141,10 +141,14 @@ bool Progress::hasWeapon(const WeaponCard& card) const {
 // Їх одразу записують у файл, тому перезапуск гри інших карток не дасть
 void Progress::fillChest(const Loadout& boss) {
     std::vector<WeaponCard> cards;
-    for (WeaponType type : { WeaponType::CLASSIC, WeaponType::DOUBLE, WeaponType::FLAMETHROWER, WeaponType::LASER }) {
+    for (WeaponType type : ALL_WEAPONS) {
         // Стартову версію не кладемо, хіба що інших у дула ще немає
         std::size_t count = getWeaponVersions(type).size();
+        // Лазер і фрізер надто особливі, щоб випадати з будь-якої скрині: лише від боса, який ними воює
+        bool isSpecial = type == WeaponType::LASER || type == WeaponType::FREEZER;
+        if (isSpecial && type != boss.weapon) continue;
         for (std::size_t version = (count > 1) ? 1 : 0; version < count; ++version) {
+            if (!hasWeaponVersion(type, version)) continue;
             WeaponCard card{ type, version };
             if (!hasWeapon(card)) cards.push_back(card);
         }

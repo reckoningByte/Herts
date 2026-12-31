@@ -235,8 +235,8 @@ void LevelMap::updateEmbers() {
             m_embers.push_back({ position, { randomFloat(-40.0f, 40.0f), randomFloat(-420.0f, -200.0f) }, randomFloat(0.6f, 1.5f) });
         }
     }
-    // Час від часу згори сиплються іскри, ніби там щось зварюють
-    else if (std::rand() % 100 == 0) {
+    // Час від часу згори сиплються іскри, ніби там щось зварюють. У холодильнику замість них сніг (drawFrost)
+    else if (chapter().theme != Theme::ICE && std::rand() % 100 == 0) {
         float x = randomFloat(m_field.position.x + 40.0f, m_field.position.x + m_field.size.x - 40.0f);
         addEmbers({ x, m_field.position.y + 4.0f }, 14);
     }
@@ -383,6 +383,7 @@ void LevelMap::drawBackground(sf::RenderWindow& window, Theme theme) const {
     plates.setPosition(m_field.position);
     if (theme == Theme::FIRE) plates.setColor(sf::Color(205, 160, 145));          // відблиск вогню
     if (theme == Theme::ELECTRIC) plates.setColor(sf::Color(150, 185, 220));      // холодне світло ламп
+    if (theme == Theme::ICE) plates.setColor(sf::Color(165, 205, 240));
     window.draw(plates);
 
     // Дві зчеплені шестерні в кутку. Крутяться в різні боки,
@@ -402,6 +403,7 @@ void LevelMap::drawBackground(sf::RenderWindow& window, Theme theme) const {
     }
 
     if (theme == Theme::ELECTRIC) drawCoils(window);
+    if (theme == Theme::ICE) drawFrost(window);
 
     // Обірвані ланцюги зі стелі, що трохи гойдаються
     const float hooks[] = { 0.42f, 0.49f, 0.76f };
@@ -448,6 +450,59 @@ void LevelMap::drawCoils(sf::RenderWindow& window) const {
         int first = (moment * 5 + 2) % (count - 1);
         drawGlow(window, m_resources, (top(first) + top(first + 1)) / 2.0f, step * 0.7f, withAlpha(ELECTRIC, 0.5f));
         drawLightning(window, top(first), top(first + 1), ELECTRIC, 13.0f);
+    }
+}
+
+// Холодильник: бурульки під стелею, замети внизу і сніг
+void LevelMap::drawFrost(sf::RenderWindow& window) const {
+    const float left = m_field.position.x;
+    const float top = m_field.position.y;
+    const float bottom = top + m_field.size.y;
+    // Однакове для того самого i число від 0 до 1: розкидає деталі, але не міняє їх щокадру
+    auto scatter = [](int i, float factor) {
+        float value = std::sin(static_cast<float>(i) * factor) * 43758.5f;
+        return value - std::floor(value);
+    };
+
+    drawGlow(window, m_resources, { m_field.getCenter().x, bottom }, m_field.size.x * 0.6f, withAlpha(ELECTRIC, 0.3f + 0.06f * pulse(m_time, 1.2f)));
+
+    const int icicles = 46;
+    for (int i = 0; i < icicles; ++i) {
+        float x = left + m_field.size.x * (static_cast<float>(i) + scatter(i, 12.9f)) / static_cast<float>(icicles);
+        float width = 7.0f + 9.0f * scatter(i, 4.1f);
+        float length = 14.0f + 46.0f * scatter(i, 7.7f) * scatter(i, 3.3f);
+        sf::ConvexShape icicle(3);
+        icicle.setPoint(0, { x - width, top });
+        icicle.setPoint(1, { x + width, top });
+        icicle.setPoint(2, { x, top + length });
+        icicle.setFillColor(sf::Color(190, 230, 252, 215));
+        window.draw(icicle);
+
+        icicle.setPoint(1, { x, top });         // темніший бік дає об'єм
+        icicle.setFillColor(sf::Color(110, 170, 215, 130));
+        window.draw(icicle);
+    }
+
+    // Замети: широкі пласкі еліпси, що наполовину сховані за нижнім краєм
+    for (int i = 0; i < 9; ++i) {
+        float radius = 90.0f + 60.0f * scatter(i, 5.7f);
+        sf::CircleShape drift(radius, 60);
+        drift.setOrigin({ radius, radius });
+        drift.setScale({ 1.0f, 0.3f });
+        drift.setPosition({ left + m_field.size.x * static_cast<float>(i) / 8.0f, bottom + 6.0f });
+        drift.setFillColor(i % 2 == 0 ? sf::Color(205, 226, 243) : sf::Color(226, 240, 251));
+        window.draw(drift);
+    }
+
+    for (int i = 0; i < 70; ++i) {
+        float speed = 22.0f + 34.0f * scatter(i, 9.3f);
+        float y = top + std::fmod(m_time * speed + scatter(i, 2.1f) * m_field.size.y, m_field.size.y);
+        float x = left + m_field.size.x * scatter(i, 6.5f) + 14.0f * std::sin(m_time * 0.8f + static_cast<float>(i));
+        float radius = 1.0f + 1.6f * scatter(i, 8.9f);
+        sf::CircleShape flake(radius);
+        flake.setPosition({ x, y });
+        flake.setFillColor(sf::Color(240, 248, 255, 190));
+        window.draw(flake);
     }
 }
 

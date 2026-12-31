@@ -19,6 +19,7 @@ std::string getWeaponName(WeaponType type) {
     case WeaponType::DOUBLE: return "Double Barrel";
     case WeaponType::FLAMETHROWER: return "Flamethrower";
     case WeaponType::LASER: return "Laser";
+    case WeaponType::FREEZER: return "Freezer";
     default: return "Classic";
     }
 }
@@ -30,14 +31,21 @@ const std::vector<std::string>& getWeaponVersions(WeaponType type) {
         // , "Tesla"        // відкладена. Щоб повернути, досить прибрати // на початку цього рядка
     };
     static const std::vector<std::string> flamethrower = { "Standard", "Red Hot", "Afterburn" };
+    static const std::vector<std::string> freezer = { "Standard", "", "Dual Jet" };
     static const std::vector<std::string> others = { "Standard" };      // нові версії ще попереду
 
     switch (type) {
     case WeaponType::CLASSIC: return classic;
     case WeaponType::DOUBLE: return doubleBarrel;
     case WeaponType::FLAMETHROWER: return flamethrower;
+    case WeaponType::FREEZER: return freezer;
     default: return others;
     }
+}
+
+bool hasWeaponVersion(WeaponType type, std::size_t version) {
+    const auto& versions = getWeaponVersions(type);
+    return version < versions.size() && !versions[version].empty();
 }
 
 std::vector<std::string> getWeaponDescription(WeaponType type, std::size_t version) {
@@ -56,6 +64,9 @@ std::vector<std::string> getWeaponDescription(WeaponType type, std::size_t versi
         return { "The longer it burns,", "the more it hurts" };
     case WeaponType::LASER:
         return { "Charge it up, then hit", "for 100 damage" };
+    case WeaponType::FREEZER:
+        if (version == DUAL_JET) return { "Wide and strong jet, or a", "long one: right click or T" };
+        return { "Covers the enemy in ice", "and slows him down" };
     }
     return {};
 }

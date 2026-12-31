@@ -42,6 +42,8 @@ struct TankState {
     bool isFlaming = false;
     float flamePower = 0.0f;
     float burnTimer = 0.0f;
+    float freeze = 0.0f;
+    bool isFarJet = false;
 
     std::vector<BulletState> bullets;
 };

@@ -29,6 +29,8 @@ TankState Tank::getState() const {
     state.isFlaming = m_isFlaming;
     state.flamePower = m_flamePower;
     state.burnTimer = m_burnTimer;
+    state.freeze = m_freeze;
+    state.isFarJet = m_isFarJet;
 
     for (const auto& bullet : m_bullets) {
         if (!bullet.isAlive()) continue;
@@ -81,6 +83,9 @@ void Tank::applyState(const TankState& state, const Tank& enemy) {
     m_fuel = state.fuel;
     m_flamePower = state.flamePower;
     m_burnTimer = state.burnTimer;
+    if (state.freeze >= 1.0f && m_freeze < 1.0f) m_iceCrackSound.play();
+    m_freeze = state.freeze;
+    if (state.isFarJet != m_isFarJet) toggleJet();
     if (state.isFlaming) {
         startFlaming();
     }
@@ -179,6 +184,7 @@ void Tank::updateEffects(const Obstacles& obstacles, const sf::FloatRect& field,
 
     updateEngineSound(m_input.up || m_input.down);
     updateLaserFlicker();
+    updateNozzle();
     if (m_empTimer > 0.0f) {
         updateEmpEffects();
     }
@@ -186,9 +192,10 @@ void Tank::updateEffects(const Obstacles& obstacles, const sf::FloatRect& field,
         m_nitroBarFill.setFillColor(NITRO_COLOR);
     }
     if (m_burnTimer > 0.0f) addBurningFlame();
+    if (m_freeze > 0.0f) addColdMist();
 
     if (m_weapon == WeaponType::LASER) updateLaserSight(obstacles, field, enemy);
-    if (m_weapon == WeaponType::FLAMETHROWER) {
+    if (usesJet()) {
         updateFlameColor();
         if (m_isFlaming) {
             m_flamingTime += FRAME_TIME;

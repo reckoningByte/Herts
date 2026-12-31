@@ -1,16 +1,23 @@
 #ifndef LOADOUT_H
 #define LOADOUT_H
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <vector>
 
-// Чим танк стріляє
+// Чим танк стріляє. Нове дуло дописуємо в кінець: номери старих записані у файлі progress.txt
 enum class WeaponType {
     CLASSIC,
     DOUBLE,
     FLAMETHROWER,
-    LASER
+    LASER,
+    FREEZER
+};
+
+// Усі дула в тому порядку, в якому вони стоять у гаражі
+inline constexpr std::array<WeaponType, 5> ALL_WEAPONS = {
+    WeaponType::CLASSIC, WeaponType::DOUBLE, WeaponType::FLAMETHROWER, WeaponType::FREEZER, WeaponType::LASER
 };
 
 // Версії дула. Нульова - стартова, решта сильніші за неї, але рівні між собою
@@ -26,6 +33,9 @@ inline constexpr std::size_t TESLA = 3;            // між кулями тяг
 inline constexpr std::size_t RED_HOT = 1;          // дуло довго лишається розжареним
 inline constexpr std::size_t AFTERBURN = 2;        // ворог ще кілька секунд горить сам
 inline constexpr std::size_t INFERNO = 3;          // обидва ефекти разом. Лише для боса, у гаражі немає
+
+// Фрізер. Версії з однією зіркою ще немає
+inline constexpr std::size_t DUAL_JET = 2;         // два режими струменя: ближній широкий і дальній вузький
 
 // На чому танк їздить
 enum class HullType {
@@ -62,8 +72,9 @@ struct Loadout {
 const HullStats& getHullStats(HullType type);
 std::string getWeaponName(WeaponType type);
 
-// Назви всіх версій дула по порядку. Скільки назв, стільки й версій
+// Назви всіх версій дула по порядку. Порожня назва - цю версію ще не придумали
 const std::vector<std::string>& getWeaponVersions(WeaponType type);
+bool hasWeaponVersion(WeaponType type, std::size_t version);
 
 // Повна назва, наприклад "Red Hot Flamethrower"
 std::string getFullWeaponName(WeaponType type, std::size_t version);
